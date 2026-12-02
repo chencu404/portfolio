@@ -26,7 +26,7 @@ def make(url, out_dir=OUT_DIR):
     qr = qrcode.QRCode(
         version=None,
         error_correction=ERROR_CORRECT_H,   # 高容错，打印偏小也能扫
-        box_size=16,
+        box_size=40,                        # 高分辨率，插入简历后仍清晰
         border=2,
     )
     qr.add_data(url)
