@@ -4,18 +4,40 @@
 
 一个单页静态作品集，纯 HTML + CSS + 原生 JS，无任何第三方依赖或 CDN，可直接部署到 GitHub Pages。
 
+**线上地址：https://resume.krischen.icu**
+
 ## 文件结构
 
 ```
 .
-├── index.html          页面结构
-├── styles.css          样式（含深色模式、响应式）
-├── script.js           交互（导航、淡入、汉堡菜单）
+├── index.html                    页面结构
+├── styles.css                    样式（含深色模式、响应式、动画）
+├── script.js                     交互（导航、淡入、汉堡菜单、灯箱、数字滚动）
+├── CNAME                         自定义域名（GitHub Pages 必需，勿删）
 ├── assets/
-│   └── resume.pdf      简历 PDF（下载按钮指向它）
-├── make_qr.py          生成简历用的二维码
-└── _server.py          本地预览服务器（本地调试用，不需要上传）
+│   ├── resume.pdf                简历 PDF（下载按钮指向它）
+│   ├── cert-alibaba.jpg          阿里国际站操盘官认证（大图，灯箱用）
+│   ├── cert-alibaba-thumb.jpg    认证缩略图
+│   ├── qr.png                    二维码
+│   └── video/
+│       ├── work.mp4              短视频作品（720p，2.5MB，faststart）
+│       └── poster.jpg            视频封面
+├── make_qr.py                    生成简历用的二维码
+└── _server.py                    本地预览服务器（本地调试用，不需要上传）
 ```
+
+## 素材规格说明
+
+**视频** `assets/video/work.mp4`：720×1280 竖屏，H.264 High + AAC，27.8 秒，2.55MB，已启用 `faststart`（moov 在文件头，可边下边播）。
+
+原始文件 1080×1920 / 11.4MB，压缩命令：
+
+```bash
+ffmpeg -i 原始.mp4 -vf "scale=720:-2" -c:v libx264 -crf 26 -preset slow \
+  -movflags +faststart -c:a aac -b:a 96k assets/video/work.mp4
+```
+
+**证书图**：原图 3407×2400，网页版缩到 1600px 宽（229KB），缩略图 900px 宽（81KB）。
 
 ## 本地预览
 

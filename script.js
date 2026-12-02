@@ -7,6 +7,24 @@
   var navLinks = document.querySelector(".nav-links");
   var mobileQuery = window.matchMedia("(max-width: 640px)");
   var reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+  var siteHeader = document.querySelector(".site-header");
+
+  // 首屏保持通透，开始滚动后再提供轻量毛玻璃与阴影层次。
+  if (siteHeader) {
+    var headerTicking = false;
+    var updateHeader = function () {
+      siteHeader.classList.toggle("is-scrolled", window.scrollY > 12);
+      headerTicking = false;
+    };
+    var requestHeaderUpdate = function () {
+      if (!headerTicking) {
+        window.requestAnimationFrame(updateHeader);
+        headerTicking = true;
+      }
+    };
+    window.addEventListener("scroll", requestHeaderUpdate, { passive: true });
+    updateHeader();
+  }
 
   // JS 正常运行后才启用汉堡菜单；无 JS 时导航链接始终可见。
   if (menuToggle && navLinks) {
@@ -125,13 +143,32 @@
 
   // ---------- 滚动淡入：默认内容可见，JS 与浏览器支持后再增强 ----------
   var revealItems = document.querySelectorAll(
-    ".section-heading, .about-list li, .project-card, .skill-group, .contact-inner > *"
+    ".section-heading, .about-list li, .project-card, .work-card, .skill-group, .contact-inner > *"
   );
+
+  var revealCompleteTimers = new WeakMap();
+  var markRevealComplete = function (item) {
+    item.classList.add("reveal-complete");
+    var timer = revealCompleteTimers.get(item);
+    if (timer) {
+      window.clearTimeout(timer);
+      revealCompleteTimers.delete(item);
+    }
+  };
 
   var showAllItems = function () {
     revealItems.forEach(function (item) {
       item.classList.add("is-visible");
+      markRevealComplete(item);
     });
+  };
+
+  var revealItem = function (item) {
+    item.classList.add("is-visible");
+    var timer = window.setTimeout(function () {
+      markRevealComplete(item);
+    }, 1100);
+    revealCompleteTimers.set(item, timer);
   };
 
   if ("IntersectionObserver" in window && !reducedMotionQuery.matches) {
@@ -144,7 +181,7 @@
       revealObserver = new IntersectionObserver(function (entries, observer) {
         entries.forEach(function (entry) {
           if (entry.isIntersecting) {
-            entry.target.classList.add("is-visible");
+            revealItem(entry.target);
             observer.unobserve(entry.target);
           }
         });
@@ -162,7 +199,7 @@
       // 首屏内已有内容无需等待滚动，避免加载时短暂空白。
       revealItems.forEach(function (item) {
         if (item.getBoundingClientRect().top < window.innerHeight * 0.94) {
-          item.classList.add("is-visible");
+          revealItem(item);
           revealObserver.unobserve(item);
         }
       });
@@ -189,5 +226,41 @@
   } else {
     // 不支持 IntersectionObserver 或用户偏好减少动态效果时直接显示。
     showAllItems();
+  }
+
+  // ---------- 证书灯箱：原生 dialog，支持遮罩点击与 Escape 关闭 ----------
+  var certThumb = document.querySelector(".cert-trigger");
+  var certLightbox = document.getElementById("cert-lightbox");
+  var lightboxClose = certLightbox ? certLightbox.querySelector(".lightbox-close") : null;
+
+  if (certThumb && certLightbox && lightboxClose && typeof certLightbox.showModal === "function") {
+    var closeLightbox = function () {
+      if (certLightbox.open) {
+        certLightbox.close();
+      }
+    };
+
+    certThumb.addEventListener("click", function () {
+      certLightbox.showModal();
+      document.body.classList.add("lightbox-open");
+      lightboxClose.focus();
+    });
+
+    lightboxClose.addEventListener("click", closeLightbox);
+
+    // dialog 的点击坐标落在内容矩形之外时，实际点击的是遮罩区域。
+    certLightbox.addEventListener("click", function (event) {
+      var rect = certLightbox.getBoundingClientRect();
+      var isBackdrop = event.clientX < rect.left || event.clientX > rect.right ||
+        event.clientY < rect.top || event.clientY > rect.bottom;
+      if (event.target === certLightbox || isBackdrop) {
+        closeLightbox();
+      }
+    });
+
+    certLightbox.addEventListener("close", function () {
+      document.body.classList.remove("lightbox-open");
+      certThumb.focus();
+    });
   }
 })();

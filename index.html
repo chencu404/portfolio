@@ -32,6 +32,7 @@
       <ul class="nav-links" id="nav-links">
         <li><a href="#about" data-section="about">关于</a></li>
         <li><a href="#projects" data-section="projects">项目</a></li>
+        <li><a href="#works" data-section="works">作品</a></li>
         <li><a href="#skills" data-section="skills">能力</a></li>
         <li><a href="#contact" data-section="contact">联系</a></li>
       </ul>
@@ -66,12 +67,6 @@
               <path d="m4 7 8 6 8-6"/>
             </svg>
             <span>krischen78@outlook.com</span>
-          </a>
-          <a href="tel:14799173745">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M7.2 3.5 10 8 7.8 9.8a15.5 15.5 0 0 0 6.4 6.4L16 14l4.5 2.8-.8 3a2 2 0 0 1-2 1.4C9.6 20.5 3.5 14.4 2.8 6.3a2 2 0 0 1 1.4-2Z"/>
-            </svg>
-            <span>14799173745</span>
           </a>
           <span class="location">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -159,9 +154,39 @@
       </div>
     </section>
 
+    <section class="section container" id="works" aria-labelledby="works-title">
+      <div class="section-heading">
+        <p class="section-index">03 / 作品</p>
+        <h2 id="works-title">作品展示</h2>
+      </div>
+      <div class="work-list">
+        <article class="work-card work-video-card">
+          <div class="work-video-frame">
+            <video controls preload="metadata" poster="assets/video/poster.jpg" playsinline src="assets/video/work.mp4" aria-label="短视频作品《十六字令·其三》"></video>
+          </div>
+          <div class="work-description">
+            <p class="work-number" aria-hidden="true">01</p>
+            <h3>短视频作品《十六字令·其三》</h3>
+            <p>独立完成脚本撰写、AI 生成画面、字幕配音与成片剪辑。以毛泽东《十六字令》为文本，用水墨与版画质感的 AI 视觉素材，结合书法字体与骑马剪影意象完成整片制作。</p>
+          </div>
+        </article>
+
+        <article class="work-card work-cert-card">
+          <button class="cert-trigger" type="button" aria-haspopup="dialog" aria-controls="cert-lightbox" aria-label="放大查看阿里巴巴国际站操盘官（运营岗）认证证书">
+            <img class="cert-thumb" id="certImg" src="assets/cert-alibaba-thumb.jpg" alt="阿里巴巴国际站操盘官（运营岗）认证证书缩略图" loading="lazy">
+          </button>
+          <div class="work-description">
+            <p class="work-number" aria-hidden="true">02</p>
+            <h3>阿里巴巴国际站操盘官（运营岗）认证</h3>
+            <p>完成阿里巴巴国际站操盘官（运营岗）系列课程学习并通过考试，掌握阿里巴巴国际站基础平台运营实操技能。发证日期 2025 年 12 月 17 日。</p>
+          </div>
+        </article>
+      </div>
+    </section>
+
     <section class="section container" id="skills" aria-labelledby="skills-title">
       <div class="section-heading">
-        <p class="section-index">03 / 能力</p>
+        <p class="section-index">04 / 能力</p>
         <h2 id="skills-title">能力</h2>
       </div>
       <div class="skills-grid">
@@ -213,7 +238,7 @@
 
     <section class="contact-section" id="contact" aria-labelledby="contact-title">
       <div class="container contact-inner">
-        <p class="section-index">04 / 联系</p>
+        <p class="section-index">05 / 联系</p>
         <h2 id="contact-title">期待与你进一步交流</h2>
         <p>如果你在找一位愿意从基础岗位做起、能快速上手的跨境电商运营实习生，欢迎联系我。</p>
         <a class="button button-primary" href="mailto:krischen78@outlook.com">
@@ -226,6 +251,15 @@
       </div>
     </section>
   </main>
+
+  <dialog class="cert-lightbox" id="cert-lightbox" aria-label="阿里巴巴国际站操盘官（运营岗）认证证书大图">
+    <button class="lightbox-close" type="button" aria-label="关闭证书大图">
+      <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+        <path d="m6 6 12 12M18 6 6 18"/>
+      </svg>
+    </button>
+    <img src="assets/cert-alibaba.jpg" alt="阿里巴巴国际站操盘官（运营岗）认证证书大图">
+  </dialog>
 
   <footer class="site-footer">
     <div class="container">
