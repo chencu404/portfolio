@@ -1,0 +1,77 @@
+# 个人作品集网站
+
+陈鹏羽 · 跨境电商运营 / 阿里国际站运营
+
+一个单页静态作品集，纯 HTML + CSS + 原生 JS，无任何第三方依赖或 CDN，可直接部署到 GitHub Pages。
+
+## 文件结构
+
+```
+.
+├── index.html          页面结构
+├── styles.css          样式（含深色模式、响应式）
+├── script.js           交互（导航、淡入、汉堡菜单）
+├── assets/
+│   └── resume.pdf      简历 PDF（下载按钮指向它）
+├── make_qr.py          生成简历用的二维码
+└── _server.py          本地预览服务器（本地调试用，不需要上传）
+```
+
+## 本地预览
+
+```bash
+# 方法一：Python 内置服务器（推荐）
+python -m http.server 8899
+# 然后浏览器打开 http://127.0.0.1:8899/
+
+# 方法二：直接双击 index.html
+```
+
+## 部署到 GitHub Pages
+
+1. 在 GitHub 新建一个 **Public** 仓库，例如 `portfolio`
+2. 在本地执行：
+
+```bash
+git init
+git add .
+git commit -m "init: portfolio site"
+git branch -M main
+git remote add origin https://github.com/<你的用户名>/portfolio.git
+git push -u origin main
+```
+
+3. 仓库页面 → **Settings** → 左侧 **Pages**
+4. **Source** 选 `Deploy from a branch`，**Branch** 选 `main`，目录选 `/ (root)`，点 **Save**
+5. 等待 1–2 分钟，访问 `https://<你的用户名>.github.io/portfolio/`
+
+## 更新内容
+
+改完文件后：
+
+```bash
+git add .
+git commit -m "update: 修改说明"
+git push
+```
+
+GitHub Pages 会自动重新部署，约 1 分钟后生效。若没变化，按 `Ctrl + F5` 强制刷新缓存。
+
+## 生成二维码
+
+简历上的二维码指向部署后的网址：
+
+```bash
+python make_qr.py https://<你的用户名>.github.io/portfolio/
+```
+
+会生成：
+
+- `assets/qr.png` —— 干净版，直接插入简历
+- `assets/qr_preview.png` —— 带白边的预览版，确认能不能扫
+
+## 注意事项
+
+- 仓库必须是 **Public**，免费版 GitHub Pages 不支持私有仓库
+- 页面里所有资源都是本地相对路径，不依赖外部网络
+- 简历 PDF 在 `assets/resume.pdf`，替换同名文件即可更新下载内容

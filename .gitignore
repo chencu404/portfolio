@@ -1,0 +1,10 @@
+# 本地调试文件，不需要上传到 GitHub
+_server.py
+_audit.py
+_debug.py
+_verify.py
+_shots/
+*.bak
+__pycache__/
+.DS_Store
+Thumbs.db
