@@ -24,6 +24,9 @@
   /* 媒体与阴影（rgb 三元组，供 rgba() 使用） */
   --media-bg: #14100c;
   --shadow: 25, 25, 22;
+  /* 打样网点：墨色与朱红各一档，纸面网点用极淡的墨做底网 */
+  --proof-ink: 25, 25, 22;
+  --proof-accent: 178, 58, 42;
 
   /* 联系区：墨底纸字 */
   --contact-bg: #191916;
@@ -331,6 +334,46 @@ svg { display: block; flex: 0 0 auto; }
 @keyframes slide { to { transform: translateX(-50%); } }
 
 /* ============================================================
+   版房打样（halftone proof）
+   ============================================================
+   一张「正在打样的版」：姓名由 canvas 按网目画成大小不一的墨点。
+   整块不含文本节点，姓名取自 h1 的 aria-label —— 字数守恒。
+
+   默认 display:none：无 JS / 触屏 / reduced-motion 下整块不存在，
+   不占高度、不留空盒子。script.js 在首帧绘制之前就把画布挂上并显示，
+   所以不会产生布局偏移。
+   ============================================================ */
+.proof { display: none; }
+.proof.is-live {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+}
+.proof-sheet {
+  position: relative;
+  min-height: clamp(240px, 30vw, 384px);
+}
+.proof-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: pan-y;
+}
+/* 套准十字：固定在左下角，颜色极淡 —— 是「这张纸在打样」的唯一提示 */
+.proof-mark {
+  position: absolute;
+  z-index: 1;
+  bottom: 20px;
+  left: 24px;
+  color: color-mix(in srgb, var(--ink) 26%, transparent);
+  pointer-events: none;
+}
+
+/* ============================================================
    板块：12 栏左轨 —— 序号退到左侧窄轨，正文统一从第 3 栏起
    ============================================================ */
 .section {
@@ -505,6 +548,9 @@ body.lightbox-open, body.menu-open { overflow: hidden; }
     --rule: #f0ede4;
     --media-bg: #0b0b07;
     --shadow: 0, 0, 0;
+    /* 深色下墨与纸互换：网点改用暖白，朱红提亮一档 */
+    --proof-ink: 240, 237, 228;
+    --proof-accent: 224, 96, 75;
     --contact-bg: #0b0b07;
     --contact-ink: #f0ede4;
     --contact-faint: #8f897b;
@@ -587,4 +633,6 @@ body.lightbox-open, body.menu-open { overflow: hidden; }
   .motion-ready [data-reveal], .motion-ready .hero h1 .char { opacity: 1; transform: none; animation: none; }
   .marquee-track { animation: none; }
   .hero-video { transform: none; }
+  /* 减少动效下不启动打样：整块不显示（默认就是 display:none），版面回到纯净的编辑排版 */
+  .proof, .proof.is-live { display: none !important; }
 }

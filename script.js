@@ -353,4 +353,299 @@
       certThumb.focus();
     });
   }
+
+  /* ============================================================
+     版房打样（halftone proof）
+     原理：把「陈鹏羽」三个字按真实字号画进一张离屏画布，读出每个像素的墨量，
+     再按 8px 的网目（cell）采样 —— 每个 cell 里取平均墨量，映射成一个墨点，
+     半径正比于墨量。于是三个大字变成一张由大小不一的网点组成的版。
+     互动只有一个：光标所在位置附近的网目被「放大」—— 网点变大、变实，
+     像放大镜落在打样纸上；离光标越远，网点越细、越稀。
+     静止时（无指针 / 指针离开）整张版是均匀的细网点，像一张印好的报纸。
+
+     为什么是它：网点是印刷的语言本身，不是贴在页面上的特效；
+     而「放大镜看打样」是设计师真正会做的一件事。
+
+     性能：字形只在尺寸变化时栅格化一次，缓存成墨量数组；
+     每帧只做 cell 采样 + 画几百个圆点，静止时循环完全停掉。
+     画布在首帧绘制之前就挂上（脚本是 defer 的，此时布局已定、还没画），
+     所以不会产生布局偏移。
+     只在精细指针且未要求减少动效时创建画布；触屏、无 JS 一律不显示整块。
+     ============================================================ */
+  var proof = document.querySelector("[data-proof]");
+
+  if (proof && !reducedMotionQuery.matches) {
+    var proofCanvas = null;
+    var proofCtx = null;
+    var proofSheet = proof.querySelector(".proof-sheet");
+    // 姓名取自 h1 的 aria-label：这块区域自己不放任何文本节点，字数守恒
+    var heroTitle = document.getElementById("hero-title");
+    var proofText = heroTitle ? (heroTitle.getAttribute("aria-label") || "") : "";
+
+    var CELL = 6;                              // 网目：6px 一个点（dpr=1 时）
+    var cols = 0;
+    var rows = 0;
+    var cellPx = CELL;                         // 设备像素下的 cell 尺寸
+    var cellInk = null;                        // Float32Array：每个 cell 的墨量 0..1
+    var dpr = 1;
+    var sheetW = 0;
+    var sheetH = 0;
+
+    // 指针：target 是真实位置，cur 是带阻尼的跟随值
+    var ptrX = 0, ptrY = 0;
+    var curX = 0, curY = 0;
+    var ptrActive = false;
+    var ptrMix = 0;                            // 0 = 全版均匀细网，1 = 放大镜完全生效
+    var rafId = null;
+
+    var inkRGB = "25,25,22";
+    var accentRGB = "178,58,42";
+
+    var readVar = function (name, fallback) {
+      var v = getComputedStyle(root).getPropertyValue(name).trim();
+      return v || fallback;
+    };
+
+    /* 把三个字栅格化进离屏画布，再压成「每个 cell 一个墨量」的数组。
+       只在尺寸 / 字体就绪时跑一次，所以这里可以放心做重活。 */
+    var rasterize = function () {
+      var rect = proofSheet.getBoundingClientRect();
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      sheetW = Math.round(rect.width * dpr);
+      sheetH = Math.round(rect.height * dpr);
+      if (!sheetW || !sheetH) { return false; }
+
+      if (!proofCanvas) { return false; }
+      proofCanvas.width = sheetW;
+      proofCanvas.height = sheetH;
+
+      cellPx = Math.round(CELL * dpr);
+      cols = Math.ceil(sheetW / cellPx);
+      rows = Math.ceil(sheetH / cellPx);
+
+      // 字号按版宽定：与首屏 h1 同一套连续比例，视觉上是「同一行字换了一种印法」
+      var fontSize = Math.max(56 * dpr, Math.min(sheetW * 0.34, sheetH * 0.56));
+      var weight = "900";
+      var family = getComputedStyle(root).getPropertyValue("--serif").trim() ||
+        '"Noto Serif SC", serif';
+      var spacing = fontSize * 0.02;
+      var text = proofText;
+
+      var off = document.createElement("canvas");
+      off.width = sheetW;
+      off.height = sheetH;
+      var octx = off.getContext("2d", { willReadFrequently: true });
+      octx.font = weight + " " + fontSize + "px " + family;
+      octx.textBaseline = "alphabetic";
+      octx.fillStyle = "#000";
+
+      // 逐字排版：与 DOM 的 inline-block + letter-spacing 排法一致
+      var total = 0;
+      var widths = [];
+      for (var i = 0; i < text.length; i++) {
+        var w = octx.measureText(text[i]).width;
+        widths.push(w);
+        total += w + (i < text.length - 1 ? spacing : 0);
+      }
+      var x = (sheetW - total) / 2;
+      // 垂直方向对齐 DOM 里的第一行字：字框高 = font-size，行高 = 1
+      var baseline = (sheetH / 2) + fontSize * 0.35;
+      for (var j = 0; j < text.length; j++) {
+        octx.fillText(text[j], x, baseline);
+        x += widths[j] + spacing;
+      }
+
+      // 读像素 → 按 cell 求平均墨量
+      var data = octx.getImageData(0, 0, sheetW, sheetH).data;
+      var next = new Float32Array(cols * rows);
+      for (var r = 0; r < rows; r++) {
+        for (var c = 0; c < cols; c++) {
+          var sum = 0;
+          var n = 0;
+          var y0 = r * cellPx;
+          var x0 = c * cellPx;
+          for (var yy = y0; yy < y0 + cellPx && yy < sheetH; yy++) {
+            var rowOff = yy * sheetW * 4;
+            for (var xx = x0; xx < x0 + cellPx && xx < sheetW; xx++) {
+              sum += data[rowOff + xx * 4 + 3];
+              n++;
+            }
+          }
+          next[r * cols + c] = n ? sum / (n * 255) : 0;
+        }
+      }
+      cellInk = next;
+      return true;
+    };
+
+    var drawProof = function () {
+      if (!proofCtx || !cellInk) { return; }
+      proofCtx.clearRect(0, 0, sheetW, sheetH);
+
+      var half = cellPx / 2;
+      var maxR = half * 0.98;
+      // 放大镜半径：按版宽取，约 1/9 张版 —— 能盖住一个字的局部，又不至于糊掉半张版
+      var lensR = Math.max(cellPx * 6, sheetW * 0.11);
+      var lensR2 = lensR * lensR;
+
+      for (var r = 0; r < rows; r++) {
+        var cy = r * cellPx + half;
+        for (var c = 0; c < cols; c++) {
+          var ink = cellInk[r * cols + c];
+          if (ink < 0.02) { continue; }        // 空白处不画点，保持纸面干净
+
+          var cx = c * cellPx + half;
+
+          // 这个 cell 落在放大镜里的程度 0..1（平方衰减，边缘柔和）
+          var mix = 0;
+          if (ptrMix > 0.001) {
+            var dx = cx - curX;
+            var dy = cy - curY;
+            var d2 = dx * dx + dy * dy;
+            if (d2 < lensR2) {
+              var f = 1 - d2 / lensR2;
+              mix = f * f * ptrMix;
+            }
+          }
+
+          // 静止态：网点大小由墨量决定，整张版是一张细密的网。
+          // 墨量给一条下限（0.42），让横画这种细笔画也有点可读 —— 半调的前提是「读得出字」。
+          var radius = maxR * (0.42 + 0.58 * Math.sqrt(ink)) * (0.86 + 0.14 * mix);
+          var alpha = 0.86 + 0.14 * mix;
+
+          // 放大镜核心区换成朱红：像套色时红版单独落在这一块。
+          // 阈值卡在 mix 最高的那一小圈（约 lensR 的 1/3），保持「一小块红版」而不是糊成一片。
+          var useAccent = mix > 0.62;
+          proofCtx.fillStyle = useAccent
+            ? "rgba(" + accentRGB + ",1)"
+            : "rgba(" + inkRGB + "," + alpha.toFixed(3) + ")";
+
+          proofCtx.beginPath();
+          proofCtx.arc(cx, cy, radius, 0, Math.PI * 2);
+          proofCtx.fill();
+        }
+      }
+    };
+
+    var tick = function () {
+      rafId = null;
+      if (!proofCtx || !cellInk) { return; }
+
+      // 阻尼跟随：指针位置与放大镜强度都走指数平滑
+      var k = 0.16;
+      curX += (ptrX - curX) * k;
+      curY += (ptrY - curY) * k;
+      var targetMix = ptrActive ? 1 : 0;
+      ptrMix += (targetMix - ptrMix) * 0.09;
+
+      drawProof();
+
+      // 指针已离开且放大镜完全收回 → 停掉循环，静止时零开销
+      var settled = !ptrActive && ptrMix < 0.004 &&
+        Math.abs(ptrX - curX) < 0.5 && Math.abs(ptrY - curY) < 0.5;
+      if (!settled) {
+        rafId = window.requestAnimationFrame(tick);
+      } else {
+        ptrMix = 0;
+        drawProof();
+      }
+    };
+
+    var schedule = function () {
+      if (!rafId) { rafId = window.requestAnimationFrame(tick); }
+    };
+
+    var mount = function () {
+      if (proofCanvas) { return; }
+      if (!proofText) { return; }
+      inkRGB = readVar("--proof-ink", "25,25,22").replace(/\s+/g, "");
+      accentRGB = readVar("--proof-accent", "178,58,42").replace(/\s+/g, "");
+
+      proofCanvas = document.createElement("canvas");
+      proofCanvas.className = "proof-canvas";
+      proofCanvas.setAttribute("aria-hidden", "true");
+      proofSheet.appendChild(proofCanvas);
+      proofCtx = proofCanvas.getContext("2d");
+      // 先显示再量尺寸：canvas 需要一个非零的布局盒才能栅格化
+      proof.classList.add("is-live");
+
+      if (!rasterize()) { return; }
+      // 初始：整版均匀细网点
+      curX = sheetW / 2;
+      curY = sheetH / 2;
+      ptrX = curX;
+      ptrY = curY;
+      drawProof();
+    };
+
+    // 只在精细指针（鼠标 / 触控板）上启用；触屏拖动留给页面滚动。
+    var finePointer = window.matchMedia("(pointer: fine)").matches &&
+      window.matchMedia("(hover: hover)").matches;
+
+    if (finePointer) {
+      // 脚本是 defer 的：此刻布局已定、首帧尚未绘制。
+      // 在这里挂画布并显示整块，读者看到的第一帧就已经包含这块区域 —— 没有布局偏移。
+      mount();
+
+      proof.addEventListener("pointerenter", function (event) {
+        if (event.pointerType === "touch") { return; }
+        mount();
+        if (!proofCanvas) { return; }
+        var rect = proofCanvas.getBoundingClientRect();
+        ptrX = (event.clientX - rect.left) * dpr;
+        ptrY = (event.clientY - rect.top) * dpr;
+        ptrActive = true;
+        schedule();
+      }, { passive: true });
+
+      proof.addEventListener("pointermove", function (event) {
+        if (event.pointerType === "touch") { return; }
+        if (!proofCanvas) { mount(); }
+        if (!proofCanvas) { return; }
+        var rect = proofCanvas.getBoundingClientRect();
+        ptrX = (event.clientX - rect.left) * dpr;
+        ptrY = (event.clientY - rect.top) * dpr;
+        ptrActive = true;
+        schedule();
+      }, { passive: true });
+
+      proof.addEventListener("pointerleave", function () {
+        ptrActive = false;
+        schedule();
+      }, { passive: true });
+    }
+
+    // 尺寸变化：重新栅格化字形（只在停下后跑一次）
+    var resizeTimer = null;
+    window.addEventListener("resize", function () {
+      if (!proofCanvas) { return; }
+      window.clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(function () {
+        if (rasterize()) { schedule(); }
+      }, 160);
+    }, { passive: true });
+
+    // 字体晚到（首屏大字用了 900 字重，字体就绪可能晚于脚本）：
+    // 就绪后重栅格化一次，保证网点是按真实字形画的。
+    if (document.fonts && document.fonts.ready && typeof document.fonts.ready.then === "function") {
+      document.fonts.ready.then(function () {
+        if (proofCanvas && rasterize()) { schedule(); }
+      }).catch(function () {});
+    }
+
+    // 主题切换：换一套墨色 / 朱红
+    var darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
+    var onScheme = function () {
+      if (!proofCanvas) { return; }
+      inkRGB = readVar("--proof-ink", "25,25,22").replace(/\s+/g, "");
+      accentRGB = readVar("--proof-accent", "178,58,42").replace(/\s+/g, "");
+      drawProof();
+    };
+    if (typeof darkQuery.addEventListener === "function") {
+      darkQuery.addEventListener("change", onScheme);
+    } else if (typeof darkQuery.addListener === "function") {
+      darkQuery.addListener(onScheme);
+    }
+  }
 })();
+

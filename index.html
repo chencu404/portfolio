@@ -75,6 +75,23 @@
       </div>
     </div>
 
+    <!-- 版房打样（halftone proof）：把姓名当成一张正在打样的版，网点大小随光标位置变化。
+         整块不含任何文本节点 —— 姓名由 canvas 按 h1 的 aria-label 画出，
+         所以字数守恒、读屏与 SEO 都不受影响。
+         默认 display:none（无 JS / 触屏 / reduced-motion 下整块不存在，不是空盒子）；
+         仅在精细指针 + 允许动效时由 script.js 挂上画布并显示。 -->
+    <div class="proof" data-proof aria-hidden="true">
+      <div class="proof-sheet">
+        <!-- 套准十字（registration mark）：打样纸上必有的一枚标记。
+             这里用它代替一句提示语 —— 说明「这是一张正在打样的版」，
+             而不新增任何文字。纯装饰，无 JS 时整块不显示。 -->
+        <svg class="proof-mark" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1" aria-hidden="true" focusable="false">
+          <circle cx="12" cy="12" r="7"/>
+          <path d="M12 1v22M1 12h22"/>
+        </svg>
+      </div>
+    </div>
+
     <section class="section container" id="about" aria-labelledby="about-title">
       <p class="section-index" data-reveal>01 / ABOUT</p>
       <h2 class="about-statement" id="about-title" data-reveal>先把结果<em>做出来</em>，<br>再持续复盘优化。</h2>
