@@ -9,6 +9,26 @@
   var reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
   var siteHeader = document.querySelector(".site-header");
 
+  // 液态玻璃能力探测：只在真正支持时才挂类，避免不支持的浏览器拿到无效规则。
+  // backdrop-filter: url() 仅 Chromium 支持，Safari / Firefox 会静默失败并只看到 blur 档。
+  (function () {
+    if (typeof window.CSS === "undefined" || typeof window.CSS.supports !== "function") {
+      root.classList.add("no-backdrop");
+      return;
+    }
+    var supportsBackdrop = CSS.supports("backdrop-filter", "blur(1px)") ||
+                           CSS.supports("-webkit-backdrop-filter", "blur(1px)");
+    var supportsSvgBackdrop = CSS.supports("backdrop-filter", "url(#lg-refract)") ||
+                              CSS.supports("-webkit-backdrop-filter", "url(#lg-refract)");
+    if (!supportsBackdrop) {
+      root.classList.add("no-backdrop");
+      return;
+    }
+    if (supportsSvgBackdrop) {
+      root.classList.add("has-refract");
+    }
+  })();
+
   // 拆分展示文字；保留完整的无障碍名称，避免读屏器逐字朗读姓名。
   document.querySelectorAll("[data-split]").forEach(function (element) {
     var text = element.textContent.trim();

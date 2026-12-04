@@ -8,13 +8,14 @@
   <meta property="og:description" content="阿里巴巴国际站运营实训、AIGC 营销素材生产与个人短视频账号运营实践。">
   <meta name="theme-color" content="#f2efe8">
   <title>陈鹏羽｜跨境电商运营作品集</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' fill='%23191916'/><text x='16' y='23' font-size='20' font-family='serif' font-weight='700' fill='%23f2efe8' text-anchor='middle'>陈</text></svg>">
   <link rel="stylesheet" href="styles.css">
   <script src="script.js" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main-content">跳到主要内容</a>
 
-  <header class="site-header" id="top">
+  <header class="site-header glass glass--bar" id="top">
     <nav class="nav container" aria-label="主导航">
       <a class="brand" href="#top" aria-label="陈鹏羽，返回页面顶部">陈鹏羽 <span>PORTFOLIO</span></a>
       <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links" aria-label="展开导航菜单" hidden>
@@ -46,8 +47,8 @@
           <div class="hero-bottom">
             <p class="hero-intro">完整走过阿里巴巴国际站从建店到成交的实操链路，也能独立把一条 AI 短视频从脚本做到成片。习惯先做出可验证的结果，再持续复盘。</p>
             <div class="hero-actions">
-              <a class="link-strong" href="assets/resume.pdf" download data-magnet>下载简历 ↓</a>
-              <a class="link-strong" href="#projects" data-magnet>查看实训项目 →</a>
+              <a class="link-strong glass glass--pill glass--refract" href="assets/resume.pdf" download data-magnet>下载简历 ↓</a>
+              <a class="link-strong glass glass--pill glass--refract" href="#projects" data-magnet>查看实训项目 →</a>
             </div>
           </div>
         </div>
@@ -148,7 +149,7 @@
         </article>
         <article class="work-cert" data-reveal>
           <button class="cert-trigger" type="button" aria-haspopup="dialog" aria-controls="cert-lightbox" aria-label="放大查看阿里巴巴国际站操盘官（运营岗）认证证书">
-            <img src="assets/cert-alibaba-thumb.jpg" alt="阿里巴巴国际站操盘官（运营岗）认证证书缩略图" loading="lazy">
+            <img src="assets/cert-alibaba-thumb.jpg" alt="阿里巴巴国际站操盘官（运营岗）认证证书缩略图">
           </button>
           <p><strong>阿里巴巴国际站操盘官（运营岗）认证</strong><br>完成系列课程学习并通过考试，发证日期 2025 年 12 月 17 日。</p>
         </article>
@@ -170,13 +171,13 @@
       <div class="container" data-reveal>
         <p class="section-index">05 / CONTACT</p>
         <h2 id="contact-title">如果你在找一位能快速上手的<br>跨境电商运营实习生——</h2>
-        <a class="contact-mail" href="mailto:krischen78@outlook.com">krischen78@outlook.com</a>
+        <a class="contact-mail glass glass--dark glass--block glass--refract" href="mailto:krischen78@outlook.com">krischen78@outlook.com</a>
       </div>
     </section>
   </main>
 
   <dialog class="cert-lightbox" id="cert-lightbox" aria-label="阿里巴巴国际站操盘官（运营岗）认证证书大图">
-    <button class="lightbox-close" type="button" aria-label="关闭证书大图">
+    <button class="lightbox-close glass glass--dark glass--round glass--refract" type="button" aria-label="关闭证书大图">
       <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
     </button>
     <img src="assets/cert-alibaba.jpg" alt="阿里巴巴国际站操盘官（运营岗）认证证书大图">
@@ -185,5 +186,14 @@
   <footer class="site-footer">
     <div class="container"><p>© 2026 陈鹏羽</p></div>
   </footer>
+
+  <!-- 液态玻璃真折射滤镜：仅 Chromium 支持 backdrop-filter: url()，由 script.js 探测后挂 .has-refract -->
+  <svg width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute">
+    <filter id="lg-refract" x="0%" y="0%" width="100%" height="100%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="0.008 0.008" numOctaves="2" seed="7" result="noise"/>
+      <feGaussianBlur in="noise" stdDeviation="1.2" result="softNoise"/>
+      <feDisplacementMap in="SourceGraphic" in2="softNoise" scale="26" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+  </svg>
 </body>
 </html>
