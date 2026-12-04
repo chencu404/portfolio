@@ -9,7 +9,22 @@
   var reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
   var siteHeader = document.querySelector(".site-header");
 
-  // 首屏保持通透，开始滚动后再提供轻量毛玻璃与阴影层次。
+  // 拆分展示文字；保留完整的无障碍名称，避免读屏器逐字朗读姓名。
+  document.querySelectorAll("[data-split]").forEach(function (element) {
+    var text = element.textContent.trim();
+    element.textContent = "";
+    element.setAttribute("aria-label", text);
+    Array.prototype.forEach.call(text, function (character, index) {
+      var span = document.createElement("span");
+      span.className = "char";
+      span.style.setProperty("--i", index);
+      span.setAttribute("aria-hidden", "true");
+      span.textContent = character;
+      element.appendChild(span);
+    });
+  });
+
+  // 滚动后提供轻量层次，不遮挡正文。
   if (siteHeader) {
     var headerTicking = false;
     var updateHeader = function () {
@@ -26,7 +41,7 @@
     updateHeader();
   }
 
-  // JS 正常运行后才启用汉堡菜单；无 JS 时导航链接始终可见。
+  // JS 正常运行后才启用汉堡菜单；无 JS 时导航链接自动换行并保持可见。
   if (menuToggle && navLinks) {
     root.classList.add("js");
     menuToggle.hidden = false;
@@ -40,18 +55,15 @@
     };
 
     menuToggle.addEventListener("click", function () {
-      var isOpen = menuToggle.getAttribute("aria-expanded") === "true";
-      setMenuState(!isOpen);
+      setMenuState(menuToggle.getAttribute("aria-expanded") !== "true");
     });
 
-    // 点击任意导航锚点后收起菜单，不阻止浏览器正常跳转。
     navLinks.addEventListener("click", function (event) {
       if (event.target.closest("a")) {
         setMenuState(false);
       }
     });
 
-    // 点击菜单外部或按 Escape 也能关闭，方便手机与键盘操作。
     document.addEventListener("click", function (event) {
       if (!event.target.closest(".nav")) {
         setMenuState(false);
@@ -78,7 +90,7 @@
     }
   }
 
-  // ---------- 根据滚动位置高亮当前板块 ----------
+  // 根据滚动位置高亮当前板块。
   var sectionLinks = Array.prototype.slice.call(document.querySelectorAll(".nav-links a[data-section]"));
   var trackedSections = sectionLinks.map(function (link) {
     return {
@@ -94,19 +106,16 @@
     var activeSectionId = "";
 
     var updateActiveLink = function () {
-      var header = document.querySelector(".site-header");
-      var headerHeight = header ? header.offsetHeight : 0;
+      var headerHeight = siteHeader ? siteHeader.offsetHeight : 0;
       var readingLine = window.scrollY + headerHeight + window.innerHeight * 0.28;
       var currentId = "";
 
-      // 取阅读线之前最后一个板块；Hero 区域不高亮任何导航项。
       trackedSections.forEach(function (item) {
         if (item.element.offsetTop <= readingLine) {
           currentId = item.id;
         }
       });
 
-      // 到达页面底部时，确保“联系”保持高亮。
       if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) {
         currentId = trackedSections[trackedSections.length - 1].id;
       }
@@ -141,47 +150,24 @@
     updateActiveLink();
   }
 
-  // ---------- 滚动淡入：默认内容可见，JS 与浏览器支持后再增强 ----------
-  var revealItems = document.querySelectorAll(
-    ".section-heading, .about-list li, .project-card, .work-card, .skill-group, .contact-inner > *"
-  );
-
-  var revealCompleteTimers = new WeakMap();
-  var markRevealComplete = function (item) {
-    item.classList.add("reveal-complete");
-    var timer = revealCompleteTimers.get(item);
-    if (timer) {
-      window.clearTimeout(timer);
-      revealCompleteTimers.delete(item);
-    }
-  };
-
+  // 滚动淡入：默认内容可见，观察器初始化成功后才启用隐藏样式。
+  var revealItems = document.querySelectorAll("[data-reveal]");
+  var revealObserver;
   var showAllItems = function () {
     revealItems.forEach(function (item) {
       item.classList.add("is-visible");
-      markRevealComplete(item);
     });
   };
 
-  var revealItem = function (item) {
-    item.classList.add("is-visible");
-    var timer = window.setTimeout(function () {
-      markRevealComplete(item);
-    }, 1100);
-    revealCompleteTimers.set(item, timer);
-  };
-
   if ("IntersectionObserver" in window && !reducedMotionQuery.matches) {
-    var revealObserver;
-
-    // 兜底必须先于观察器初始化：即使观察器失效或后续代码报错，内容也会显示。
-    window.setTimeout(showAllItems, 1500);
+    // 兜底先于观察器初始化，避免脚本或截图环境未触发回调时正文空白。
+    window.setTimeout(showAllItems, 1600);
 
     try {
       revealObserver = new IntersectionObserver(function (entries, observer) {
         entries.forEach(function (entry) {
           if (entry.isIntersecting) {
-            revealItem(entry.target);
+            entry.target.classList.add("is-visible");
             observer.unobserve(entry.target);
           }
         });
@@ -190,45 +176,130 @@
         rootMargin: "0px 0px -6% 0px"
       });
 
-      // 先登记观察器再加样式类，避免 JS 出错时内容被永久隐藏。
       revealItems.forEach(function (item) {
         revealObserver.observe(item);
       });
       root.classList.add("motion-ready");
 
-      // 首屏内已有内容无需等待滚动，避免加载时短暂空白。
       revealItems.forEach(function (item) {
         if (item.getBoundingClientRect().top < window.innerHeight * 0.94) {
-          revealItem(item);
+          item.classList.add("is-visible");
           revealObserver.unobserve(item);
         }
       });
-
-      // 用户运行期间切换为“减少动态效果”时，立即展示全部内容。
-      var handleMotionPreference = function (event) {
-        if (event.matches) {
-          revealObserver.disconnect();
-          root.classList.remove("motion-ready");
-          showAllItems();
-        }
-      };
-
-      if (typeof reducedMotionQuery.addEventListener === "function") {
-        reducedMotionQuery.addEventListener("change", handleMotionPreference);
-      } else {
-        reducedMotionQuery.addListener(handleMotionPreference);
-      }
     } catch (error) {
-      // 初始化失败时不启用隐藏样式，并立即恢复所有内容。
       root.classList.remove("motion-ready");
       showAllItems();
     }
   } else {
-    // 不支持 IntersectionObserver 或用户偏好减少动态效果时直接显示。
     showAllItems();
   }
 
-  // ---------- 证书灯箱：原生 dialog，支持遮罩点击与 Escape 关闭 ----------
+  // 数字滚动；HTML 中保留真实数值，无 JS 时也不会显示为 0。
+  var counters = document.querySelectorAll("[data-count]");
+  var countObserver;
+  var showFinalCounts = function () {
+    counters.forEach(function (element) {
+      element.textContent = element.getAttribute("data-count");
+    });
+  };
+  var runCount = function (element) {
+    if (element.dataset.counted) {
+      return;
+    }
+    element.dataset.counted = "1";
+    var target = parseInt(element.getAttribute("data-count"), 10) || 0;
+    if (reducedMotionQuery.matches) {
+      element.textContent = String(target);
+      return;
+    }
+
+    var start = null;
+    var duration = 1400;
+    var step = function (timestamp) {
+      if (!start) {
+        start = timestamp;
+      }
+      var progress = Math.min((timestamp - start) / duration, 1);
+      var eased = 1 - Math.pow(1 - progress, 3);
+      element.textContent = String(Math.round(target * eased));
+      if (progress < 1) {
+        window.requestAnimationFrame(step);
+      }
+    };
+    window.requestAnimationFrame(step);
+  };
+
+  if ("IntersectionObserver" in window && !reducedMotionQuery.matches) {
+    try {
+      countObserver = new IntersectionObserver(function (entries, observer) {
+        entries.forEach(function (entry) {
+          if (entry.isIntersecting) {
+            runCount(entry.target);
+            observer.unobserve(entry.target);
+          }
+        });
+      }, { threshold: 0.4 });
+      counters.forEach(function (element) {
+        countObserver.observe(element);
+      });
+    } catch (error) {
+      showFinalCounts();
+    }
+  } else {
+    showFinalCounts();
+  }
+
+  // 观察器未触发时也必须展示真实结果。
+  window.setTimeout(function () {
+    counters.forEach(function (element) {
+      if (!element.dataset.counted) {
+        element.textContent = element.getAttribute("data-count");
+      }
+    });
+  }, 2400);
+
+  // 用户运行期间切换为“减少动态效果”时立即终止观察并显示全部内容。
+  var handleMotionPreference = function (event) {
+    if (event.matches) {
+      if (revealObserver) {
+        revealObserver.disconnect();
+      }
+      if (countObserver) {
+        countObserver.disconnect();
+      }
+      root.classList.remove("motion-ready");
+      showAllItems();
+      showFinalCounts();
+      document.querySelectorAll("[data-magnet]").forEach(function (element) {
+        element.style.transform = "";
+      });
+    }
+  };
+  if (typeof reducedMotionQuery.addEventListener === "function") {
+    reducedMotionQuery.addEventListener("change", handleMotionPreference);
+  } else {
+    reducedMotionQuery.addListener(handleMotionPreference);
+  }
+
+  // 克制的磁吸反馈，仅在精细指针且未要求减少动态效果时启用。
+  if (!reducedMotionQuery.matches && window.matchMedia("(pointer: fine)").matches) {
+    document.querySelectorAll("[data-magnet]").forEach(function (element) {
+      element.addEventListener("pointermove", function (event) {
+        var rect = element.getBoundingClientRect();
+        var x = (event.clientX - rect.left - rect.width / 2) * 0.12;
+        var y = (event.clientY - rect.top - rect.height / 2) * 0.2;
+        element.style.transform = "translate(" + x.toFixed(2) + "px," + y.toFixed(2) + "px)";
+      }, { passive: true });
+      var resetMagnet = function () {
+        element.style.transform = "";
+      };
+      element.addEventListener("pointerleave", resetMagnet);
+      element.addEventListener("pointercancel", resetMagnet);
+    });
+  }
+
+  // 证书灯箱：原生 dialog，支持遮罩点击与 Escape 关闭。
   var certThumb = document.querySelector(".cert-trigger");
   var certLightbox = document.getElementById("cert-lightbox");
   var lightboxClose = certLightbox ? certLightbox.querySelector(".lightbox-close") : null;
@@ -248,7 +319,6 @@
 
     lightboxClose.addEventListener("click", closeLightbox);
 
-    // dialog 的点击坐标落在内容矩形之外时，实际点击的是遮罩区域。
     certLightbox.addEventListener("click", function (event) {
       var rect = certLightbox.getBoundingClientRect();
       var isBackdrop = event.clientX < rect.left || event.clientX > rect.right ||
