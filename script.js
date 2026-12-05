@@ -370,7 +370,9 @@
      每帧只做 cell 采样 + 画几百个圆点，静止时循环完全停掉。
      画布在首帧绘制之前就挂上（脚本是 defer 的，此时布局已定、还没画），
      所以不会产生布局偏移。
-     只在精细指针且未要求减少动效时创建画布；触屏、无 JS 一律不显示整块。
+     只在允许动效时创建画布；无 JS 一律不显示整块。
+      触屏（pointer: coarse）走另一条路：整块照常显示，但只认「轻点」，
+      手指滑动完全交给浏览器，页面照常滚动（详见下方 tap 段）。
      ============================================================ */
   var proof = document.querySelector("[data-proof]");
 
@@ -383,6 +385,7 @@
     var proofText = heroTitle ? (heroTitle.getAttribute("aria-label") || "") : "";
 
     var CELL = 6;                              // 网目：6px 一个点（dpr=1 时）
+    var CELL_TOUCH = 8;                        // 触屏：8px 一个点（点数少 44%，手机上少画几百个圆）
     var cols = 0;
     var rows = 0;
     var cellPx = CELL;                         // 设备像素下的 cell 尺寸
@@ -419,7 +422,7 @@
       proofCanvas.width = sheetW;
       proofCanvas.height = sheetH;
 
-      cellPx = Math.round(CELL * dpr);
+      cellPx = Math.round((touchMode ? CELL_TOUCH : CELL) * dpr);
       cols = Math.ceil(sheetW / cellPx);
       rows = Math.ceil(sheetH / cellPx);
 
@@ -442,11 +445,28 @@
       // 逐字排版：与 DOM 的 inline-block + letter-spacing 排法一致
       var total = 0;
       var widths = [];
-      for (var i = 0; i < text.length; i++) {
-        var w = octx.measureText(text[i]).width;
-        widths.push(w);
-        total += w + (i < text.length - 1 ? spacing : 0);
+      var measure = function () {
+        widths = [];
+        total = 0;
+        for (var i = 0; i < text.length; i++) {
+          var w = octx.measureText(text[i]).width;
+          widths.push(w);
+          total += w + (i < text.length - 1 ? spacing : 0);
+        }
+      };
+      measure();
+
+      // 窄版（手机竖屏）上三个字的总宽会超过版宽，字会被裁掉两头。
+      // 这里按实测总宽等比缩回，版面上留一点纸边。
+      // 桌面上 min(sheetW*0.34, sheetH*0.56) 已经让总宽只占版宽的一半，这条不会生效。
+      var fitW = sheetW * 0.9;
+      if (total > fitW) {
+        fontSize = fontSize * (fitW / total);
+        spacing = fontSize * 0.02;
+        octx.font = weight + " " + fontSize + "px " + family;
+        measure();
       }
+
       var x = (sheetW - total) / 2;
       // 垂直方向对齐 DOM 里的第一行字：字框高 = font-size，行高 = 1
       var baseline = (sheetH / 2) + fontSize * 0.35;
@@ -485,7 +505,7 @@
       var half = cellPx / 2;
       var maxR = half * 0.98;
       // 放大镜半径：按版宽取，约 1/9 张版 —— 能盖住一个字的局部，又不至于糊掉半张版
-      var lensR = Math.max(cellPx * 6, sheetW * 0.11);
+      var lensR = Math.max(cellPx * 6, sheetW * (touchMode ? 0.17 : 0.11));
       var lensR2 = lensR * lensR;
 
       for (var r = 0; r < rows; r++) {
@@ -578,17 +598,24 @@
       drawProof();
     };
 
-    // 只在精细指针（鼠标 / 触控板）上启用；触屏拖动留给页面滚动。
+    // 指针能力：精细指针（鼠标 / 触控板）走放大镜；触屏走 tap。
+    // 两者互斥 —— 触摸屏笔记本的主指针仍是鼠标，按桌面行为走。
     var finePointer = window.matchMedia("(pointer: fine)").matches &&
       window.matchMedia("(hover: hover)").matches;
+    var touchMode = !finePointer && window.matchMedia("(pointer: coarse)").matches;
 
     if (finePointer) {
       // 脚本是 defer 的：此刻布局已定、首帧尚未绘制。
       // 在这里挂画布并显示整块，读者看到的第一帧就已经包含这块区域 —— 没有布局偏移。
       mount();
 
+      // 触屏 / 手写笔一律不驱动放大镜（pointerType 为 touch 或 pen 时返回）
+      var isMouse = function (event) {
+        return event.pointerType !== "touch" && event.pointerType !== "pen";
+      };
+
       proof.addEventListener("pointerenter", function (event) {
-        if (event.pointerType === "touch") { return; }
+        if (!isMouse(event)) { return; }
         mount();
         if (!proofCanvas) { return; }
         var rect = proofCanvas.getBoundingClientRect();
@@ -599,7 +626,7 @@
       }, { passive: true });
 
       proof.addEventListener("pointermove", function (event) {
-        if (event.pointerType === "touch") { return; }
+        if (!isMouse(event)) { return; }
         if (!proofCanvas) { mount(); }
         if (!proofCanvas) { return; }
         var rect = proofCanvas.getBoundingClientRect();
@@ -609,9 +636,88 @@
         schedule();
       }, { passive: true });
 
-      proof.addEventListener("pointerleave", function () {
+      proof.addEventListener("pointerleave", function (event) {
+        // 手指抬起时浏览器也会为 touch 派发 pointerleave：不能让它把轻点的保持期掐掉
+        if (!isMouse(event)) { return; }
         ptrActive = false;
         schedule();
+      }, { passive: true });
+    } else if (touchMode) {
+      // 触屏：整块照常显示，但只认「轻点」。
+      mount();
+    }
+
+    // 轻点擦亮：只对 touch / pen 生效，鼠标走上面的放大镜，两条路互不干扰。
+    // 触屏笔记本 / 带触控板的平板主指针仍是鼠标（pointer: fine），走的是放大镜分支 ——
+    // 这里不按分支分家，所以那类设备上用手指点一下同样会亮。
+    //
+    // 实测结论（Chrome，CDP 真实触摸）：touch-action 只要不是 none，
+    // 浏览器在手势起始就把纵向滑动交给合成器，pointermove 会被截断、
+    // preventDefault() 完全挡不住滚动。所以不抢手势 —— 滑动一律留给页面，
+    // 这里只在「按下 → 抬手且几乎没动」时点亮一次。
+    {
+      var TAP_SLOP = 10;                     // 起点到抬手点位移 < 10px 才算轻点
+      var HOLD_MS = 520;                     // 擦亮后保持多久再自行收回
+      var downId = null;                     // 正在按下的指针 id（-1 = 多指，放弃）
+      var downX = 0;
+      var downY = 0;
+      var holdTimer = null;
+
+      var isTouch = function (event) {
+        return event.pointerType === "touch" || event.pointerType === "pen";
+      };
+
+      var lightAt = function (clientX, clientY) {
+        if (!proofCanvas) { mount(); }
+        if (!proofCanvas) { return; }
+        var rect = proofCanvas.getBoundingClientRect();
+        ptrX = (clientX - rect.left) * dpr;
+        ptrY = (clientY - rect.top) * dpr;
+        // 触屏没有「移过来」的过程：位置直接落在触点上，只让强度从 0 涨起来。
+        // 否则网点会从版心一路滑过来，像放大镜被甩过去。
+        curX = ptrX;
+        curY = ptrY;
+        ptrActive = true;
+        if (holdTimer) { window.clearTimeout(holdTimer); }
+        holdTimer = window.setTimeout(function () {
+          holdTimer = null;
+          ptrActive = false;                 // 之后由 tick 把强度收回 0，循环自己停掉
+          schedule();
+        }, HOLD_MS);
+        schedule();
+      };
+
+      proof.addEventListener("pointerdown", function (event) {
+        if (!isTouch(event)) { return; }
+        // 第二根手指落下（双指缩放）：这一次不算轻点
+        downId = downId === null ? event.pointerId : -1;
+        downX = event.clientX;
+        downY = event.clientY;
+      }, { passive: true });
+
+      proof.addEventListener("pointerup", function (event) {
+        if (!isTouch(event)) { return; }
+        var id = downId;
+        downId = null;
+        if (id !== event.pointerId) { return; }   // 多指 / 没按下过：放弃
+        var dx = event.clientX - downX;
+        var dy = event.clientY - downY;
+        if (dx * dx + dy * dy < TAP_SLOP * TAP_SLOP) {
+          lightAt(event.clientX, event.clientY);
+        }
+      }, { passive: true });
+
+      // 浏览器接管手势（滚动 / 缩放）后不会再有 pointerup，只会来 pointercancel：
+      // 把按下状态清掉，「按了没抬手」不会残留成一次轻点。
+      proof.addEventListener("pointercancel", function () {
+        downId = null;
+      }, { passive: true });
+
+      // 触屏笔记本上手指点完就离开这块区域：DOM 不会为 touch 派发 pointerleave，
+      // 放大镜会一直停在最后一次触点。这里统一在指针离开 / 手势取消时收回。
+      proof.addEventListener("pointerleave", function (event) {
+        if (!isTouch(event)) { return; }
+        downId = null;
       }, { passive: true });
     }
 

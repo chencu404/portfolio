@@ -339,9 +339,13 @@ svg { display: block; flex: 0 0 auto; }
    一张「正在打样的版」：姓名由 canvas 按网目画成大小不一的墨点。
    整块不含文本节点，姓名取自 h1 的 aria-label —— 字数守恒。
 
-   默认 display:none：无 JS / 触屏 / reduced-motion 下整块不存在，
+   默认 display:none：无 JS / reduced-motion 下整块不存在，
    不占高度、不留空盒子。script.js 在首帧绘制之前就把画布挂上并显示，
    所以不会产生布局偏移。
+
+   触屏：整块照常显示，但只响应「轻点」——手指滑动一律留给页面滚动。
+   touch-action 必须是 pan-y pinch-zoom：纵向滑动与双指缩放都交给浏览器，
+   页面不会在这块上卡住；绝不能用 none（实测会让读者以为页面死了）。
    ============================================================ */
 .proof { display: none; }
 .proof.is-live {
@@ -350,6 +354,7 @@ svg { display: block; flex: 0 0 auto; }
   overflow: hidden;
   border-bottom: 1px solid var(--line);
   background: var(--paper);
+  touch-action: pan-y pinch-zoom;
 }
 .proof-sheet {
   position: relative;
@@ -361,7 +366,13 @@ svg { display: block; flex: 0 0 auto; }
   display: block;
   width: 100%;
   height: 100%;
-  touch-action: pan-y;
+  touch-action: pan-y pinch-zoom;
+}
+/* 手机：版高按「字高 × 约 2.2」定。375 宽下三个字各约 118px，260px 的版
+   上下各留一截纸边，手指有地方落，网点也不会顶到边上。
+   桌面（≥641px）保持 clamp(240px, 30vw, 384px) → 1440 下 385px 不变。 */
+@media (max-width: 640px) {
+  .proof-sheet { min-height: 260px; }
 }
 /* 套准十字：固定在左下角，颜色极淡 —— 是「这张纸在打样」的唯一提示 */
 .proof-mark {
