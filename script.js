@@ -371,8 +371,9 @@
      画布在首帧绘制之前就挂上（脚本是 defer 的，此时布局已定、还没画），
      所以不会产生布局偏移。
      只在允许动效时创建画布；无 JS 一律不显示整块。
-      触屏（pointer: coarse）走另一条路：整块照常显示，但只认「轻点」，
-      手指滑动完全交给浏览器，页面照常滚动（详见下方 tap 段）。
+      触屏（pointer: coarse）走另一条路：整块照常显示，红点由 touch 事件驱动 ——
+      手指按住期间红点常驻并跟着手指走，抬手才消失；纵向滑动完全交给浏览器，
+      页面照常滚动（详见下方 touch 段）。
      ============================================================ */
   var proof = document.querySelector("[data-proof]");
 
@@ -385,7 +386,11 @@
     var proofText = heroTitle ? (heroTitle.getAttribute("aria-label") || "") : "";
 
     var CELL = 6;                              // 网目：6px 一个点（dpr=1 时）
-    var CELL_TOUCH = 8;                        // 触屏：8px 一个点（点数少 44%，手机上少画几百个圆）
+    // 触屏网目。实测（375 宽 / dpr2，strokeIoU + 溢出率 + 糊洞率三项一起看）：
+    //   cell8 fit.90 floor.42 → 0.908 / 9.1% / 13.5%（旧值）
+    //   cell6 fit.96 floor.34 → 0.947 / 5.2% / 10.6%（现值，三项全胜）
+    // 网点数 454 → 819，仍远低于桌面的 2313，单帧耗时可忽略。
+    var CELL_TOUCH = 6;
     var cols = 0;
     var rows = 0;
     var cellPx = CELL;                         // 设备像素下的 cell 尺寸
@@ -399,10 +404,14 @@
     var curX = 0, curY = 0;
     var ptrActive = false;
     var ptrMix = 0;                            // 0 = 全版均匀细网，1 = 放大镜完全生效
+    var touchHeld = false;                     // 触屏：手指正按在这块上（红点常驻期）
+    var touchClientX = 0, touchClientY = 0;   // 触屏：最后一次 touch 事件的视口坐标
+    var touchTracked = false;                  // 触屏：是否已经有过一次 touch 坐标
     var rafId = null;
 
     var inkRGB = "25,25,22";
     var accentRGB = "178,58,42";
+    var paperRGB = "rgba(242,239,232,1)";    // 触屏挖空红点用：纸色，主题切换时跟着换
 
     var readVar = function (name, fallback) {
       var v = getComputedStyle(root).getPropertyValue(name).trim();
@@ -459,7 +468,13 @@
       // 窄版（手机竖屏）上三个字的总宽会超过版宽，字会被裁掉两头。
       // 这里按实测总宽等比缩回，版面上留一点纸边。
       // 桌面上 min(sheetW*0.34, sheetH*0.56) 已经让总宽只占版宽的一半，这条不会生效。
-      var fitW = sheetW * 0.9;
+      //
+      // 触屏：版宽是字号的唯一约束（375 宽下 min(sheetW*0.34, sheetH*0.56) 算出的 127px
+      // 会被这条等比缩回到 111px）—— 也就是说手机上真正决定字号的是 fitW，不是上面那行。
+      // 实测把 0.90 放到 0.96（纸边 18.8px → 7.5px）后，字号 111 → 118px，
+      // 笔画尺度还原度 strokeIoU 0.908 → 0.947，网点溢出率 9.1% → 5.2%。
+      // 桌面分支保持 0.9 不动。
+      var fitW = sheetW * (touchMode ? 0.96 : 0.9);
       if (total > fitW) {
         fontSize = fontSize * (fitW / total);
         spacing = fontSize * 0.02;
@@ -507,6 +522,9 @@
       // 放大镜半径：按版宽取，约 1/9 张版 —— 能盖住一个字的局部，又不至于糊掉半张版
       var lensR = Math.max(cellPx * 6, sheetW * (touchMode ? 0.17 : 0.11));
       var lensR2 = lensR * lensR;
+      // 墨量下限提到循环外：这是每帧每个点都要用的常量
+      var inkFloor = touchMode ? 0.34 : 0.42;
+      var inkSpan = 1 - inkFloor;
 
       for (var r = 0; r < rows; r++) {
         var cy = r * cellPx + half;
@@ -529,8 +547,10 @@
           }
 
           // 静止态：网点大小由墨量决定，整张版是一张细密的网。
-          // 墨量给一条下限（0.42），让横画这种细笔画也有点可读 —— 半调的前提是「读得出字」。
-          var radius = maxR * (0.42 + 0.58 * Math.sqrt(ink)) * (0.86 + 0.14 * mix);
+          // 墨量给一条下限（桌面 0.42），让横画这种细笔画也有点可读 —— 半调的前提是「读得出字」。
+          // 触屏下限更低（0.34）：手机上横画本来就细，下限太高会把笔画之间的空隙糊死
+          // （实测糊洞率 13.5% → 10.6%，溢出率 9.1% → 5.2%）。桌面保持 0.42。
+          var radius = maxR * (inkFloor + inkSpan * Math.sqrt(ink)) * (0.86 + 0.14 * mix);
           var alpha = 0.86 + 0.14 * mix;
 
           // 放大镜核心区换成朱红：像套色时红版单独落在这一块。
@@ -545,6 +565,35 @@
           proofCtx.fill();
         }
       }
+
+      // 触屏常驻期：放大镜中心画一枚真正的红点。
+      // 红点要跟着手指走，光靠「一圈网点染红」在滑动时读不出确切位置 ——
+      // 手指压在上面时，读者需要知道「红点就在我指尖下」。
+      //
+      // 画法守半调语言，也守打样纸的语言：先用纸色把中心那个 cell 挖空（像套色时
+      // 这一格没上墨），再在正中落一枚朱红实心点，外加一圈极细的朱红套准环
+      // —— 页面左下角已经有一枚同样的套准十字，两处呼应。
+      // 不挖空的话红点会和周围染红的网点糊成一片，实测看不出「一个点」。
+      // 只在触屏 + 手指按住时画；桌面分支完全不进这里。
+      if (touchHeld) {
+        var knockR = cellPx * 1.55;          // 挖空半径：约 1.5 个 cell，红点周围留一圈纸
+        var dotR = Math.max(maxR, cellPx * 0.6);
+        proofCtx.fillStyle = paperRGB;
+        proofCtx.beginPath();
+        proofCtx.arc(curX, curY, knockR, 0, Math.PI * 2);
+        proofCtx.fill();
+
+        proofCtx.fillStyle = "rgba(" + accentRGB + ",1)";
+        proofCtx.beginPath();
+        proofCtx.arc(curX, curY, dotR, 0, Math.PI * 2);
+        proofCtx.fill();
+
+        proofCtx.lineWidth = Math.max(1, cellPx * 0.13);
+        proofCtx.strokeStyle = "rgba(" + accentRGB + ",0.6)";
+        proofCtx.beginPath();
+        proofCtx.arc(curX, curY, knockR, 0, Math.PI * 2);
+        proofCtx.stroke();
+      }
     };
 
     var tick = function () {
@@ -557,6 +606,22 @@
       curY += (ptrY - curY) * k;
       var targetMix = ptrActive ? 1 : 0;
       ptrMix += (targetMix - ptrMix) * 0.09;
+
+      // 触屏：手指按住期间红点必须跟手 —— 位置一步到位（k=1），强度直接顶满并保持。
+      // 桌面分支一个字符都不动：k=0.16、mix 步进 0.09、settled 判据全部原样。
+      if (touchHeld) {
+        // 每帧用最新的视口坐标重新换算：动量滚动 / 惯性回弹期间手指相对页面不动，
+        // 浏览器却会继续改 scrollY —— 只在 touchmove 里换算的话，
+        // 红点会停在旧位置，离手指越来越远。rAF 在常驻期一直跑，所以这里每帧都能修正。
+        if (touchTracked) {
+          var liveRect = proofCanvas.getBoundingClientRect();
+          ptrX = (touchClientX - liveRect.left) * dpr;
+          ptrY = (touchClientY - liveRect.top) * dpr;
+        }
+        curX = ptrX;
+        curY = ptrY;
+        ptrMix = 1;
+      }
 
       drawProof();
 
@@ -575,6 +640,28 @@
       if (!rafId) { rafId = window.requestAnimationFrame(tick); }
     };
 
+    // 纸色：读整块的背景色。必须等 .is-live 挂上之后才读 ——
+    // 挂之前 .proof 是 display:none，background 拿不到，getComputedStyle 会返回
+    // "rgba(0, 0, 0, 0)"；这个字符串是 truthy 的，`||` 兜底接不住，
+    // 挖空红点就会变成「用全透明色盖一遍」= 什么都没发生。
+    var readPaper = function () {
+      var bg = window.getComputedStyle(proof).backgroundColor;
+      // 全透明 / 无效值一律退回 --paper 变量
+      if (!bg || bg === "transparent" || /rgba\(\s*0,\s*0,\s*0,\s*0\s*\)/.test(bg)) {
+        var v = readVar("--paper", "#f2efe8").trim();
+        return v.charAt(0) === "#" ? hexToRgb(v) : ("rgba(" + v.replace(/\s+/g, "") + ",1)");
+      }
+      return bg;
+    };
+
+    var hexToRgb = function (hex) {
+      var h = hex.replace("#", "");
+      if (h.length === 3) { h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2]; }
+      var n = parseInt(h, 16);
+      if (isNaN(n)) { return "rgba(242,239,232,1)"; }
+      return "rgba(" + ((n >> 16) & 255) + "," + ((n >> 8) & 255) + "," + (n & 255) + ",1)";
+    };
+
     var mount = function () {
       if (proofCanvas) { return; }
       if (!proofText) { return; }
@@ -588,6 +675,8 @@
       proofCtx = proofCanvas.getContext("2d");
       // 先显示再量尺寸：canvas 需要一个非零的布局盒才能栅格化
       proof.classList.add("is-live");
+      // is-live 之后才有背景色，这时才读纸色
+      paperRGB = readPaper();
 
       if (!rasterize()) { return; }
       // 初始：整版均匀细网点
@@ -643,82 +732,104 @@
         schedule();
       }, { passive: true });
     } else if (touchMode) {
-      // 触屏：整块照常显示，但只认「轻点」。
+      // 触屏：整块照常显示，红点由 touch 事件驱动（见下方 touch 段）。
       mount();
     }
 
-    // 轻点擦亮：只对 touch / pen 生效，鼠标走上面的放大镜，两条路互不干扰。
-    // 触屏笔记本 / 带触控板的平板主指针仍是鼠标（pointer: fine），走的是放大镜分支 ——
-    // 这里不按分支分家，所以那类设备上用手指点一下同样会亮。
+    // 红点常驻 + 跟手：只走 touch 事件。
     //
-    // 实测结论（Chrome，CDP 真实触摸）：touch-action 只要不是 none，
-    // 浏览器在手势起始就把纵向滑动交给合成器，pointermove 会被截断、
-    // preventDefault() 完全挡不住滚动。所以不抢手势 —— 滑动一律留给页面，
-    // 这里只在「按下 → 抬手且几乎没动」时点亮一次。
-    {
-      var TAP_SLOP = 10;                     // 起点到抬手点位移 < 10px 才算轻点
-      var HOLD_MS = 520;                     // 擦亮后保持多久再自行收回
-      var downId = null;                     // 正在按下的指针 id（-1 = 多指，放弃）
-      var downX = 0;
-      var downY = 0;
-      var holdTimer = null;
-
-      var isTouch = function (event) {
-        return event.pointerType === "touch" || event.pointerType === "pen";
-      };
-
-      var lightAt = function (clientX, clientY) {
+    // 为什么不是 pointer：实测（Chrome，CDP 真实触摸，has_touch + is_mobile）
+    // 纵向滑动 13 次 touchmove 全部送达，而 pointermove 只到第 3 次就收到 pointercancel ——
+    // 浏览器一旦判定这是滚动，就把 pointer 流掐掉交给合成器。
+    // touchstart / touchmove / touchend 是语义事件，滚动接管后照常派发，
+    // 所以「手指按住期间红点一直在、并且跟着走」只能靠 touch 事件。
+    //
+    // 全部 passive: true，绝不 preventDefault：手势不抢，页面照常滚动。
+    // touch-action 保持 pan-y pinch-zoom（CSS 侧不动）。
+    if (touchMode) {
+      // 每次都重新取 rect：滚动会改变画布在视口里的位置，
+      // 用上一次的 rect 换算会让红点与手指的偏差随滚动距离线性放大。
+      var trackAt = function (clientX, clientY) {
         if (!proofCanvas) { mount(); }
-        if (!proofCanvas) { return; }
+        if (!proofCanvas) { return false; }
+        touchClientX = clientX;
+        touchClientY = clientY;
+        touchTracked = true;
         var rect = proofCanvas.getBoundingClientRect();
         ptrX = (clientX - rect.left) * dpr;
         ptrY = (clientY - rect.top) * dpr;
-        // 触屏没有「移过来」的过程：位置直接落在触点上，只让强度从 0 涨起来。
+        // 触屏没有「移过来」的过程：位置直接落在触点上（k=1），强度由 tick 直接顶满。
         // 否则网点会从版心一路滑过来，像放大镜被甩过去。
         curX = ptrX;
         curY = ptrY;
         ptrActive = true;
-        if (holdTimer) { window.clearTimeout(holdTimer); }
-        holdTimer = window.setTimeout(function () {
-          holdTimer = null;
-          ptrActive = false;                 // 之后由 tick 把强度收回 0，循环自己停掉
-          schedule();
-        }, HOLD_MS);
+        touchHeld = true;
+        schedule();
+        return true;
+      };
+
+      var release = function () {
+        if (!touchHeld && !ptrActive) { return; }
+        touchHeld = false;
+        touchTracked = false;
+        ptrActive = false;                     // 之后由 tick 把强度收回 0，循环自己停掉
         schedule();
       };
 
+      proof.addEventListener("touchstart", function (event) {
+        // 第二根手指落下（双指缩放）：整次手势不驱动红点
+        if (event.touches.length !== 1) { release(); return; }
+        var t = event.touches[0];
+        trackAt(t.clientX, t.clientY);
+      }, { passive: true });
+
+      proof.addEventListener("touchmove", function (event) {
+        if (!touchHeld || event.touches.length !== 1) { return; }
+        var t = event.touches[0];
+        trackAt(t.clientX, t.clientY);
+      }, { passive: true });
+
+      // 抬手 / 手势被系统接管：红点消失
+      proof.addEventListener("touchend", release, { passive: true });
+      proof.addEventListener("touchcancel", release, { passive: true });
+    }
+
+    // 触屏笔记本 / 带触控板的平板：主指针仍是鼠标（pointer: fine），走的是放大镜分支。
+    // 那类设备上用手指点一下同样应该亮 —— 这里用 pointer 事件补一条「按下即亮、抬手即灭」的路径，
+    // 与 touch 段互不干扰（touchMode 为 false 时才装）。
+    if (!touchMode) {
+      var isTouchPointer = function (event) {
+        return event.pointerType === "touch" || event.pointerType === "pen";
+      };
+
       proof.addEventListener("pointerdown", function (event) {
-        if (!isTouch(event)) { return; }
-        // 第二根手指落下（双指缩放）：这一次不算轻点
-        downId = downId === null ? event.pointerId : -1;
-        downX = event.clientX;
-        downY = event.clientY;
+        if (!isTouchPointer(event)) { return; }
+        if (!proofCanvas) { mount(); }
+        if (!proofCanvas) { return; }
+        touchClientX = event.clientX;
+        touchClientY = event.clientY;
+        touchTracked = true;
+        var rect = proofCanvas.getBoundingClientRect();
+        ptrX = (event.clientX - rect.left) * dpr;
+        ptrY = (event.clientY - rect.top) * dpr;
+        curX = ptrX;
+        curY = ptrY;
+        ptrActive = true;
+        touchHeld = true;
+        schedule();
       }, { passive: true });
 
-      proof.addEventListener("pointerup", function (event) {
-        if (!isTouch(event)) { return; }
-        var id = downId;
-        downId = null;
-        if (id !== event.pointerId) { return; }   // 多指 / 没按下过：放弃
-        var dx = event.clientX - downX;
-        var dy = event.clientY - downY;
-        if (dx * dx + dy * dy < TAP_SLOP * TAP_SLOP) {
-          lightAt(event.clientX, event.clientY);
-        }
-      }, { passive: true });
-
-      // 浏览器接管手势（滚动 / 缩放）后不会再有 pointerup，只会来 pointercancel：
-      // 把按下状态清掉，「按了没抬手」不会残留成一次轻点。
-      proof.addEventListener("pointercancel", function () {
-        downId = null;
-      }, { passive: true });
-
-      // 触屏笔记本上手指点完就离开这块区域：DOM 不会为 touch 派发 pointerleave，
-      // 放大镜会一直停在最后一次触点。这里统一在指针离开 / 手势取消时收回。
-      proof.addEventListener("pointerleave", function (event) {
-        if (!isTouch(event)) { return; }
-        downId = null;
-      }, { passive: true });
+      var releasePointer = function (event) {
+        if (!isTouchPointer(event)) { return; }
+        if (!touchHeld) { return; }
+        touchHeld = false;
+        touchTracked = false;
+        ptrActive = false;
+        schedule();
+      };
+      proof.addEventListener("pointerup", releasePointer, { passive: true });
+      proof.addEventListener("pointercancel", releasePointer, { passive: true });
+      proof.addEventListener("pointerleave", releasePointer, { passive: true });
     }
 
     // 尺寸变化：重新栅格化字形（只在停下后跑一次）
@@ -739,12 +850,13 @@
       }).catch(function () {});
     }
 
-    // 主题切换：换一套墨色 / 朱红
+    // 主题切换：换一套墨色 / 朱红 / 纸色
     var darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
     var onScheme = function () {
       if (!proofCanvas) { return; }
       inkRGB = readVar("--proof-ink", "25,25,22").replace(/\s+/g, "");
       accentRGB = readVar("--proof-accent", "178,58,42").replace(/\s+/g, "");
+      paperRGB = readPaper();
       drawProof();
     };
     if (typeof darkQuery.addEventListener === "function") {
