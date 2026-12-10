@@ -1,0 +1,2 @@
+# GitHub Pages 不需要 Jekyll 处理，直接发布静态文件
+# 这个文件告诉 GitHub Pages 跳过 Jekyll 构建，避免处理下划线开头的文件出错

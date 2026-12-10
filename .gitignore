@@ -1,0 +1,19 @@
+# Local debug files - not for GitHub
+_server.py
+_check.py
+_check2.py
+_diag.py
+_diag2.py
+_shots.py
+_debug_cert.py
+_final_verify.py
+_audit.py
+_debug.py
+_verify.py
+_shots/
+_shots_*.png
+_m_*.png
+*.bak
+__pycache__/
+.DS_Store
+Thumbs.db
