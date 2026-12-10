@@ -355,143 +355,151 @@
   }
 
   /* ============================================================
-     作品卡片堆：便签式切换
+     首屏作品卡片堆：便签式切换（作品区的说明联动）
      前卡被「抽出」到左下、再塞回最底层；后卡同时放大补位（CSS transition）。
      抽出动作用 Web Animations 做，z-index 在动画中途切换，
      这样前卡先从后卡上方离开，回来时已经在它下面。
-     位置变换读自 CSS 变量 --deck-back，断点里改 CSS 即可，这里不写死。
+     位置变换读自 .deck-stage 上的 CSS 变量 --deck-front / --deck-back，这里不写死。
+     切换入口：点后卡、横向拖拽前卡、‹ › 按钮、作品区编号（含左右方向键）。
      ============================================================ */
-  var deck = document.querySelector("[data-deck]");
-  if (deck) {
-    var deckCards = Array.prototype.slice.call(deck.querySelectorAll(".deck-card"));
-    var deckTabs = Array.prototype.slice.call(deck.querySelectorAll(".deck-tab"));
-    var deckPanels = Array.prototype.slice.call(deck.querySelectorAll(".deck-panel"));
-    var deckStage = deck.querySelector(".deck-stage");
+  var deckStage = document.querySelector("[data-deck-stage]");
+  var deckCards = deckStage ? Array.prototype.slice.call(deckStage.querySelectorAll(".deck-card")) : [];
+  if (deckCards.length === 2) {
+    var deckTabs = Array.prototype.slice.call(document.querySelectorAll(".deck-tab"));
+    var deckPanels = Array.prototype.slice.call(document.querySelectorAll(".deck-panel"));
+    var deckPrev = document.querySelector("[data-deck-prev]");
+    var deckNext = document.querySelector("[data-deck-next]");
+    var deckIndexEl = document.querySelector("[data-deck-index]");
+    var deckTitleEl = document.querySelector("[data-deck-title]");
+    var deckCurrent = 0;
+    var deckBusy = false;
+    root.classList.add("deck-live");
 
-    if (deckStage && deckCards.length === 2 && deckTabs.length === 2 && deckPanels.length === 2) {
-      var deckCurrent = 0;
-      var deckBusy = false;
-      deck.classList.add("is-live");
-
-      var renderDeck = function () {
-        deckCards.forEach(function (card, i) {
-          var isFront = i === deckCurrent;
-          var video = card.querySelector("video");
-          card.setAttribute("data-pos", isFront ? "0" : "1");
-          // 后卡只是一枚「翻页把手」：不显示播放条，对读屏与键盘隐藏
-          if (isFront) {
-            card.removeAttribute("aria-hidden");
-            if (video) { video.setAttribute("controls", ""); video.removeAttribute("tabindex"); }
-          } else {
-            card.setAttribute("aria-hidden", "true");
-            if (video) { video.removeAttribute("controls"); video.setAttribute("tabindex", "-1"); }
-          }
-        });
-        deckTabs.forEach(function (tab, i) {
-          var on = i === deckCurrent;
-          tab.setAttribute("aria-selected", on ? "true" : "false");
-          tab.tabIndex = on ? 0 : -1;
-        });
-        deckPanels.forEach(function (panel, i) {
-          var on = i === deckCurrent;
-          panel.classList.toggle("is-active", on);
-          if (on) { panel.removeAttribute("aria-hidden"); } else { panel.setAttribute("aria-hidden", "true"); }
-        });
-      };
-
-      var goDeck = function (next, startTransform) {
-        if (next === deckCurrent || deckBusy) { return; }
-        var outgoing = deckCards[deckCurrent];
-        var outVideo = outgoing.querySelector("video");
-        if (outVideo && !outVideo.paused) { outVideo.pause(); }
-        var from = startTransform || window.getComputedStyle(outgoing).transform;
-        var backTransform = window.getComputedStyle(deck).getPropertyValue("--deck-back").trim();
-
-        deckCurrent = next;
-        renderDeck();
-        outgoing.classList.remove("is-dragging");
-        outgoing.style.transform = "";
-
-        if (reducedMotionQuery.matches || typeof outgoing.animate !== "function" || !backTransform) { return; }
-        deckBusy = true;
-        var pulled = "translate(-56%, 9%) rotate(-11deg) scale(0.95)";
-        var anim = outgoing.animate([
-          { transform: from, zIndex: 3, offset: 0, easing: "cubic-bezier(0.3, 0, 0.2, 1)" },
-          { transform: pulled, zIndex: 3, offset: 0.44 },
-          { transform: pulled, zIndex: 0, offset: 0.45, easing: "cubic-bezier(0.16, 1, 0.3, 1)" },
-          { transform: backTransform, zIndex: 0, offset: 1 }
-        ], { duration: 960 });
-        var release = function () { deckBusy = false; };
-        anim.onfinish = release;
-        anim.oncancel = release;
-      };
-
+    var renderDeck = function () {
       deckCards.forEach(function (card, i) {
-        card.addEventListener("click", function () {
-          if (card.getAttribute("data-pos") === "1") { goDeck(i); }
-        });
-      });
-
-      deckTabs.forEach(function (tab, i) {
-        tab.addEventListener("click", function () { goDeck(i); });
-        tab.addEventListener("keydown", function (event) {
-          if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") { return; }
-          event.preventDefault();
-          var next = (i + (event.key === "ArrowRight" ? 1 : -1) + deckTabs.length) % deckTabs.length;
-          goDeck(next);
-          deckTabs[next].focus();
-        });
-      });
-
-      // 左右拖拽前卡：横向超过 70px 松手即切换，否则弹回。
-      // 纵向手势交给页面滚动（touch-action: pan-y），视频底部播放条区域不参与拖拽。
-      var drag = null;
-      deckStage.addEventListener("pointerdown", function (event) {
-        if (deckBusy || (event.pointerType === "mouse" && event.button !== 0)) { return; }
-        var card = event.target.closest ? event.target.closest(".deck-card") : null;
-        if (!card || card.getAttribute("data-pos") !== "0") { return; }
+        var isFront = i === deckCurrent;
         var video = card.querySelector("video");
-        if (video && event.target === video) {
-          var vr = video.getBoundingClientRect();
-          if (event.clientY > vr.bottom - 64) { return; }
-        }
-        drag = { id: event.pointerId, card: card, x: event.clientX, y: event.clientY, dx: 0, active: false };
-      });
-      deckStage.addEventListener("pointermove", function (event) {
-        if (!drag || event.pointerId !== drag.id) { return; }
-        var dx = event.clientX - drag.x;
-        var dy = event.clientY - drag.y;
-        if (!drag.active) {
-          if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(dy)) { return; }
-          drag.active = true;
-          drag.card.classList.add("is-dragging");
-          try { deckStage.setPointerCapture(event.pointerId); } catch (error) {}
-        }
-        drag.dx = dx;
-        var front = window.getComputedStyle(deck).getPropertyValue("--deck-front").trim() || "none";
-        drag.card.style.transform = "translate(" + dx.toFixed(1) + "px," + (Math.abs(dx) * 0.06).toFixed(1) + "px) rotate(" + (dx * 0.045).toFixed(2) + "deg) " + front;
-      });
-      var endDrag = function (event) {
-        if (!drag || event.pointerId !== drag.id) { return; }
-        var d = drag;
-        drag = null;
-        if (!d.active) { return; }
-        // 拖过之后吞掉随之而来的 click，避免误触播放 / 误切换
-        var swallow = function (e) { e.stopPropagation(); e.preventDefault(); };
-        window.addEventListener("click", swallow, { capture: true, once: true });
-        window.setTimeout(function () { window.removeEventListener("click", swallow, { capture: true }); }, 0);
-        if (event.type === "pointerup" && Math.abs(d.dx) > 70) {
-          goDeck((deckCurrent + 1) % deckCards.length, d.card.style.transform);
+        card.setAttribute("data-pos", isFront ? "0" : "1");
+        // 后卡只是一枚「翻页把手」：不显示播放条，对读屏与键盘隐藏
+        if (isFront) {
+          card.removeAttribute("aria-hidden");
+          if (video) { video.setAttribute("controls", ""); video.removeAttribute("tabindex"); }
         } else {
-          d.card.classList.remove("is-dragging");
-          d.card.style.transform = "";
+          card.setAttribute("aria-hidden", "true");
+          if (video) { video.removeAttribute("controls"); video.setAttribute("tabindex", "-1"); }
         }
-      };
-      deckStage.addEventListener("pointerup", endDrag);
-      deckStage.addEventListener("pointercancel", endDrag);
+      });
+      deckTabs.forEach(function (tab, i) {
+        var on = i === deckCurrent;
+        tab.setAttribute("aria-selected", on ? "true" : "false");
+        tab.tabIndex = on ? 0 : -1;
+      });
+      deckPanels.forEach(function (panel, i) {
+        var on = i === deckCurrent;
+        panel.classList.toggle("is-active", on);
+        if (on) { panel.removeAttribute("aria-hidden"); } else { panel.setAttribute("aria-hidden", "true"); }
+      });
+      if (deckIndexEl) { deckIndexEl.textContent = "0" + (deckCurrent + 1); }
+      if (deckTitleEl) { deckTitleEl.textContent = deckCards[deckCurrent].getAttribute("data-title") || ""; }
+    };
 
+    var goDeck = function (next, startTransform) {
+      if (next === deckCurrent || deckBusy) { return; }
+      var outgoing = deckCards[deckCurrent];
+      var outVideo = outgoing.querySelector("video");
+      if (outVideo && !outVideo.paused) { outVideo.pause(); }
+      var from = startTransform || window.getComputedStyle(outgoing).transform;
+      var backTransform = window.getComputedStyle(deckStage).getPropertyValue("--deck-back").trim();
+
+      deckCurrent = next;
       renderDeck();
-    }
+      outgoing.classList.remove("is-dragging");
+      outgoing.style.transform = "";
+
+      if (reducedMotionQuery.matches || typeof outgoing.animate !== "function" || !backTransform) { return; }
+      deckBusy = true;
+      var pulled = "translate(-56%, 9%) rotate(-11deg) scale(0.95)";
+      var anim = outgoing.animate([
+        { transform: from, zIndex: 3, offset: 0, easing: "cubic-bezier(0.3, 0, 0.2, 1)" },
+        { transform: pulled, zIndex: 3, offset: 0.44 },
+        { transform: pulled, zIndex: 0, offset: 0.45, easing: "cubic-bezier(0.16, 1, 0.3, 1)" },
+        { transform: backTransform, zIndex: 0, offset: 1 }
+      ], { duration: 960 });
+      var release = function () { deckBusy = false; };
+      anim.onfinish = release;
+      anim.oncancel = release;
+    };
+    var stepDeck = function (delta) {
+      goDeck((deckCurrent + delta + deckCards.length) % deckCards.length);
+    };
+
+    deckCards.forEach(function (card, i) {
+      card.addEventListener("click", function () {
+        if (card.getAttribute("data-pos") === "1") { goDeck(i); }
+      });
+    });
+    if (deckPrev) { deckPrev.addEventListener("click", function () { stepDeck(-1); }); }
+    if (deckNext) { deckNext.addEventListener("click", function () { stepDeck(1); }); }
+
+    deckTabs.forEach(function (tab, i) {
+      tab.addEventListener("click", function () { goDeck(i); });
+      tab.addEventListener("keydown", function (event) {
+        if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") { return; }
+        event.preventDefault();
+        var next = (i + (event.key === "ArrowRight" ? 1 : -1) + deckTabs.length) % deckTabs.length;
+        goDeck(next);
+        deckTabs[next].focus();
+      });
+    });
+
+    // 左右拖拽前卡：横向超过 70px 松手即切换，否则弹回。
+    // 纵向手势交给页面滚动（touch-action: pan-y），视频底部播放条区域不参与拖拽。
+    var drag = null;
+    deckStage.addEventListener("pointerdown", function (event) {
+      if (deckBusy || (event.pointerType === "mouse" && event.button !== 0)) { return; }
+      var card = event.target.closest ? event.target.closest(".deck-card") : null;
+      if (!card || card.getAttribute("data-pos") !== "0") { return; }
+      var video = card.querySelector("video");
+      if (video && event.target === video) {
+        var vr = video.getBoundingClientRect();
+        if (event.clientY > vr.bottom - 64) { return; }
+      }
+      drag = { id: event.pointerId, card: card, x: event.clientX, y: event.clientY, dx: 0, active: false };
+    });
+    deckStage.addEventListener("pointermove", function (event) {
+      if (!drag || event.pointerId !== drag.id) { return; }
+      var dx = event.clientX - drag.x;
+      var dy = event.clientY - drag.y;
+      if (!drag.active) {
+        if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(dy)) { return; }
+        drag.active = true;
+        drag.card.classList.add("is-dragging");
+        try { deckStage.setPointerCapture(event.pointerId); } catch (error) {}
+      }
+      drag.dx = dx;
+      var front = window.getComputedStyle(deckStage).getPropertyValue("--deck-front").trim() || "none";
+      drag.card.style.transform = "translate(" + dx.toFixed(1) + "px," + (Math.abs(dx) * 0.06).toFixed(1) + "px) rotate(" + (dx * 0.045).toFixed(2) + "deg) " + front;
+    });
+    var endDrag = function (event) {
+      if (!drag || event.pointerId !== drag.id) { return; }
+      var d = drag;
+      drag = null;
+      if (!d.active) { return; }
+      // 拖过之后吞掉随之而来的 click，避免误触播放 / 误切换
+      var swallow = function (e) { e.stopPropagation(); e.preventDefault(); };
+      window.addEventListener("click", swallow, { capture: true, once: true });
+      window.setTimeout(function () { window.removeEventListener("click", swallow, { capture: true }); }, 0);
+      if (event.type === "pointerup" && Math.abs(d.dx) > 70) {
+        goDeck((deckCurrent + 1) % deckCards.length, d.card.style.transform);
+      } else {
+        d.card.classList.remove("is-dragging");
+        d.card.style.transform = "";
+      }
+    };
+    deckStage.addEventListener("pointerup", endDrag);
+    deckStage.addEventListener("pointercancel", endDrag);
+
+    renderDeck();
   }
 
   /* ============================================================

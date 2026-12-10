@@ -53,11 +53,33 @@
           </div>
         </div>
 
+        <!-- 作品卡片堆：两张竖屏作品叠放，前卡可播放，后卡从右上角探出。
+             点后卡 / 左右拖拽 / ‹ › 按钮 / 作品区编号都能切换，作品区的介绍随之联动。
+             无 JS 时两张卡片并排展示。 -->
         <div class="hero-aside">
-          <div class="hero-video">
-            <video controls preload="metadata" poster="assets/video/poster.jpg" playsinline src="assets/video/work.mp4" aria-label="短视频作品《十六字令·其三》"></video>
+          <div class="deck-stage" data-deck-stage>
+            <figure class="deck-card" id="card-air" data-card="0" data-title="《1000 帧》">
+              <div class="deck-frame">
+                <video controls preload="none" poster="assets/video/airshow-poster.jpg" playsinline src="assets/video/airshow.mp4" aria-label="短视频作品《把珠海航展调成 1000 帧》"></video>
+              </div>
+              <figcaption><span>FIG.02</span>《1000 帧》 · 3′27″</figcaption>
+            </figure>
+            <figure class="deck-card" id="card-ink" data-card="1" data-title="《十六字令·其三》">
+              <div class="deck-frame">
+                <video controls preload="none" poster="assets/video/poster.jpg" playsinline src="assets/video/work.mp4" aria-label="短视频作品《十六字令·其三》"></video>
+              </div>
+              <figcaption><span>FIG.01</span>《十六字令·其三》 · 27.8″</figcaption>
+            </figure>
           </div>
-          <p class="hero-caption">FIG.01 — 《十六字令·其三》<br>AI 水墨短片 · 27.8s</p>
+          <div class="deck-controls">
+            <button class="deck-arrow glass glass--pill glass--refract" type="button" data-deck-prev aria-label="上一个作品">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg>
+            </button>
+            <p class="deck-count" aria-live="polite"><strong data-deck-index>01</strong> / 02<span data-deck-title>《1000 帧》</span></p>
+            <button class="deck-arrow glass glass--pill glass--refract" type="button" data-deck-next aria-label="下一个作品">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -155,30 +177,12 @@
       <p class="section-index" data-reveal>03 / WORKS</p>
       <h2 class="section-title" id="works-title" data-reveal>作品与认证</h2>
 
-      <!-- 作品卡片堆：两张竖屏卡片叠放，前卡可播放，后卡从右上角探出。
-           点后卡 / 左右拖拽 / 点编号 / 方向键切换；右侧说明随之切换。
-           无 JS 时卡片与说明按普通文档流依次展示，内容完整。 -->
-      <div class="deck" data-deck data-reveal>
-        <div class="deck-stage">
-          <figure class="deck-card" id="card-air" data-card="0">
-            <div class="deck-frame">
-              <video controls preload="none" poster="assets/video/airshow-poster.jpg" playsinline src="assets/video/airshow.mp4" aria-label="短视频作品《把珠海航展调成 1000 帧》"></video>
-            </div>
-            <figcaption><span>FIG.02</span>《1000 帧》 · 3′27″</figcaption>
-          </figure>
-          <figure class="deck-card" id="card-ink" data-card="1">
-            <div class="deck-frame">
-              <video controls preload="none" poster="assets/video/poster.jpg" playsinline src="assets/video/work.mp4" aria-label="短视频作品《十六字令·其三》"></video>
-            </div>
-            <figcaption><span>FIG.01</span>《十六字令·其三》 · 27.8″</figcaption>
-          </figure>
-        </div>
-
-        <div class="deck-side">
+      <!-- 两条视频作品的介绍：与首屏卡片堆联动，点编号会同时切换首屏卡片。 -->
+      <div class="deck-detail" data-reveal>
           <div class="deck-tabs" role="tablist" aria-label="选择作品">
             <button class="deck-tab" type="button" role="tab" id="tab-air" aria-controls="panel-air" aria-selected="true"><span>01</span>1000 帧</button>
             <button class="deck-tab" type="button" role="tab" id="tab-ink" aria-controls="panel-ink" aria-selected="false" tabindex="-1"><span>02</span>十六字令</button>
-            <span class="deck-hint" aria-hidden="true">拖动或点击卡片切换</span>
+            <a class="deck-watch" href="#top">回到首屏观看 ↑</a>
           </div>
 
           <div class="deck-panels">
@@ -206,7 +210,6 @@
               </ol>
             </article>
           </div>
-        </div>
       </div>
 
       <div class="cert-row" data-reveal>
