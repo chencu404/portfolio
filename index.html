@@ -240,6 +240,7 @@
         <p class="section-index">05 / CONTACT</p>
         <h2 id="contact-title">如果你在找一位能快速上手的<br>跨境电商运营实习生——</h2>
         <a class="contact-mail glass glass--dark glass--block glass--refract" href="mailto:krischen78@outlook.com">krischen78@outlook.com</a>
+        <p class="print-only print-url">在线版（含视频作品）：resume.krischen.icu</p>
       </div>
     </section>
   </main>
@@ -252,7 +253,11 @@
   </dialog>
 
   <footer class="site-footer">
-    <div class="container"><p>© 2026 陈鹏羽</p></div>
+    <div class="container">
+      <p>© 2026 陈鹏羽</p>
+      <!-- 打印入口：无 JS 时保持隐藏（Ctrl+P 仍会用打印样式） -->
+      <button class="print-link" type="button" data-print hidden>打印为打样单 <span aria-hidden="true">⎙</span></button>
+    </div>
   </footer>
 
   <!-- 液态玻璃真折射滤镜：仅 Chromium 支持 backdrop-filter: url()，由 script.js 探测后挂 .has-refract -->

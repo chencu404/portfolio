@@ -325,19 +325,66 @@
   var lightboxClose = certLightbox ? certLightbox.querySelector(".lightbox-close") : null;
 
   if (certThumb && certLightbox && lightboxClose && typeof certLightbox.showModal === "function") {
+    var certThumbImg = certThumb.querySelector("img");
+    var certBigImg = certLightbox.querySelector("img");
+    var lightboxClosing = false;
+
+    // FLIP：算出大图到缩略图的位移与缩放，让大图从缩略图的位置「展开」/「收回」。
+    var canFlip = function () {
+      return !reducedMotionQuery.matches && certThumbImg && certBigImg &&
+        typeof certBigImg.animate === "function" && certBigImg.naturalWidth > 0;
+    };
+    var flipFrom = function () {
+      var a = certThumbImg.getBoundingClientRect();
+      var b = certBigImg.getBoundingClientRect();
+      if (!b.width || !b.height) { return null; }
+      return "translate(" + (a.left - b.left).toFixed(1) + "px," + (a.top - b.top).toFixed(1) + "px) scale(" +
+        (a.width / b.width).toFixed(4) + "," + (a.height / b.height).toFixed(4) + ")";
+    };
+
     var closeLightbox = function () {
-      if (certLightbox.open) {
+      if (!certLightbox.open || lightboxClosing) { return; }
+      var from = canFlip() ? flipFrom() : null;
+      if (!from) { certLightbox.close(); return; }
+      lightboxClosing = true;
+      certLightbox.classList.add("is-closing");
+      var anim = certBigImg.animate([
+        { transform: "none" },
+        { transform: from }
+      ], { duration: 420, easing: "cubic-bezier(0.5, 0, 0.2, 1)" });
+      var done = function () {
+        lightboxClosing = false;
+        certLightbox.classList.remove("is-closing");
         certLightbox.close();
-      }
+      };
+      anim.onfinish = done;
+      anim.oncancel = done;
     };
 
     certThumb.addEventListener("click", function () {
       certLightbox.showModal();
       document.body.classList.add("lightbox-open");
       lightboxClose.focus();
+      if (canFlip()) {
+        var from = flipFrom();
+        if (from) {
+          certBigImg.animate([
+            { transform: from },
+            { transform: "none" }
+          ], { duration: 620, easing: "cubic-bezier(0.16, 1, 0.3, 1)" });
+        }
+      }
     });
 
     lightboxClose.addEventListener("click", closeLightbox);
+
+    // Escape 也走收回动画
+    certLightbox.addEventListener("cancel", function (event) {
+      if (canFlip()) {
+        event.preventDefault();
+        closeLightbox();
+      }
+    });
 
     certLightbox.addEventListener("click", function (event) {
       var rect = certLightbox.getBoundingClientRect();
@@ -499,8 +546,56 @@
     deckStage.addEventListener("pointerup", endDrag);
     deckStage.addEventListener("pointercancel", endDrag);
 
+    // 「回到首屏观看」：滚回顶部后，前卡亮一圈朱红描边，指明该看哪里。
+    var deckWatch = document.querySelector(".deck-watch");
+    if (deckWatch) {
+      deckWatch.addEventListener("click", function () {
+        var cue = function () {
+          var front = deckCards[deckCurrent];
+          front.classList.remove("is-cued");
+          void front.offsetWidth; // 重启动画
+          front.classList.add("is-cued");
+          front.addEventListener("animationend", function () { front.classList.remove("is-cued"); }, { once: true });
+        };
+        if (reducedMotionQuery.matches) { cue(); return; }
+        if ("onscrollend" in window) {
+          var fired = false;
+          var once = function () {
+            if (fired) { return; }
+            fired = true;
+            window.clearTimeout(timer);
+            window.removeEventListener("scrollend", once);
+            cue();
+          };
+          var timer = window.setTimeout(once, 1600); // 兜底：已在顶部时不会触发 scrollend
+          window.addEventListener("scrollend", once);
+        } else {
+          window.setTimeout(cue, 800);
+        }
+      });
+    }
+
     renderDeck();
   }
+
+  // 打印入口：页脚按钮 → 系统打印对话框，样式见 styles.css 的「打样单」一节。
+  var printButton = document.querySelector("[data-print]");
+  if (printButton && typeof window.print === "function") {
+    printButton.hidden = false;
+    printButton.addEventListener("click", function () { window.print(); });
+  }
+
+  // #top 是吸顶导航条本身：它始终「在视口里」，浏览器原生锚点跳转只会挪几十像素。
+  // 所以回顶部的链接一律显式滚到 0（平滑与否跟随 reduced-motion）。
+  document.querySelectorAll('a[href="#top"]').forEach(function (link) {
+    link.addEventListener("click", function (event) {
+      event.preventDefault();
+      window.scrollTo({ top: 0, behavior: reducedMotionQuery.matches ? "auto" : "smooth" });
+      if (window.history && typeof window.history.replaceState === "function") {
+        window.history.replaceState(null, "", window.location.pathname + window.location.search);
+      }
+    });
+  });
 
   /* ============================================================
      版房打样（halftone proof）

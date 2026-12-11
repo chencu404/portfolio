@@ -42,6 +42,12 @@
   --header-h: 70px;
   --width: 1280px;
   --gutter: 24px;
+
+  /* 纸纹：一块 240px 的分形噪声瓦片，只取 alpha，颜色压成墨色。
+     静态背景，不参与动画，渲染一次即缓存。 */
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.1 0 0 0 0 0.09 0 0 0 0 0.08 0 0 0 -0.5 0.27'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+  /* 套色错位用的第二色版：青 */
+  --cyan-rgb: 0, 140, 170;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -50,6 +56,8 @@ body {
   margin: 0;
   overflow-x: clip;
   background: var(--paper);
+  background-image: var(--grain);
+  background-size: 240px 240px;
   color: var(--ink);
   font-family: var(--sans);
   font-size: 16px;
@@ -279,9 +287,26 @@ svg { display: block; flex: 0 0 auto; }
   letter-spacing: -0.02em;
   line-height: 1;
 }
-.hero h1 .char { display: inline-block; }
-.motion-ready .hero h1 .char { opacity: 0; transform: translateY(0.22em); animation: char-in 1s var(--ease) forwards; animation-delay: calc(var(--i) * 110ms); }
+.hero h1 .char { display: inline-block; transition: text-shadow 0.6s var(--ease); }
+.motion-ready .hero h1 .char {
+  opacity: 0;
+  transform: translateY(0.22em);
+  /* 两段动画：字落下（forwards 留住终态）+ 套色从错位到对准（backwards，结束后释放，hover 才能接管） */
+  animation: char-in 1s var(--ease) forwards, char-register 1.6s var(--ease) backwards;
+  animation-delay: calc(var(--i) * 110ms), calc(var(--i) * 110ms + 120ms);
+}
 @keyframes char-in { to { opacity: 1; transform: translateY(0); } }
+/* 套色：朱红版与青版先各偏一点，再压回墨版上 —— 像上机前的对版 */
+@keyframes char-register {
+  from { text-shadow: 0.05em 0.012em 0 rgba(var(--accent-rgb), 0.6), -0.04em -0.01em 0 rgba(var(--cyan-rgb), 0.45); }
+  to { text-shadow: 0 0 0 rgba(var(--accent-rgb), 0), 0 0 0 rgba(var(--cyan-rgb), 0); }
+}
+/* 悬停时版又轻轻「走位」，每个字偏移量不同 */
+@media (hover: hover) and (pointer: fine) {
+  .hero h1:hover .char { text-shadow: 0.022em 0.004em 0 rgba(var(--accent-rgb), 0.5), -0.018em -0.004em 0 rgba(var(--cyan-rgb), 0.38); }
+  .hero h1:hover .char:nth-child(2) { text-shadow: -0.016em 0.008em 0 rgba(var(--accent-rgb), 0.5), 0.02em -0.002em 0 rgba(var(--cyan-rgb), 0.38); }
+  .hero h1:hover .char:nth-child(3) { text-shadow: 0.012em -0.01em 0 rgba(var(--accent-rgb), 0.5), -0.014em 0.01em 0 rgba(var(--cyan-rgb), 0.38); }
+}
 .hero-en { margin: 0; color: var(--faint); font-family: var(--mono); font-size: 12px; letter-spacing: 0.44em; }
 .hero-aside { grid-column: 9 / 13; align-self: end; justify-self: end; width: 100%; max-width: 360px; }
 .hero-bottom { margin-top: 44px; }
@@ -587,13 +612,31 @@ svg { display: block; flex: 0 0 auto; }
 .cert-lightbox { width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 56px 32px 32px; overflow: auto; border: 0; background: transparent; text-align: center; }
 .cert-lightbox[open] { display: grid; place-items: center; }
 .cert-lightbox::backdrop { background: rgba(var(--shadow), 0.9); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
-.cert-lightbox > img { display: block; max-width: min(100%, 1000px); max-height: calc(100dvh - 88px); margin: auto; }
+.cert-lightbox > img { display: block; transform-origin: 0 0; max-width: min(100%, 1000px); max-height: calc(100dvh - 88px); margin: auto; }
 .lightbox-close { position: fixed; top: 18px; right: 20px; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; cursor: pointer; }
 body.lightbox-open, body.menu-open { overflow: hidden; }
 
 .site-footer { background: var(--contact-bg); color: var(--contact-faint); font-size: 12px; letter-spacing: 0.08em; }
-.site-footer .container { padding-block: 26px; border-top: 1px solid color-mix(in srgb, var(--contact-ink) 14%, transparent); }
+.site-footer .container { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; padding-block: 26px; border-top: 1px solid color-mix(in srgb, var(--contact-ink) 14%, transparent); }
 .site-footer p { margin: 0; }
+.print-link { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0; border: 0; background: none; color: var(--contact-faint); font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; cursor: pointer; transition: color 0.25s; }
+.print-link[hidden] { display: none; }
+.print-link:hover { color: var(--contact-ink); }
+.print-link span { font-size: 15px; }
+.print-only { display: none; }
+
+/* 「回到首屏观看」落地后，前卡亮一下朱红描边，告诉读者看哪里 */
+.deck-live .deck-card.is-cued { animation: deck-cue 1.3s var(--ease); }
+@keyframes deck-cue {
+  0% { box-shadow: 0 0 0 0 rgba(var(--accent-rgb), 0.55), 0 22px 40px -24px rgba(var(--shadow), 0.45); }
+  100% { box-shadow: 0 0 0 16px rgba(var(--accent-rgb), 0), 0 22px 40px -24px rgba(var(--shadow), 0.45); }
+}
+
+/* 证书灯箱：遮罩淡入；大图从缩略图位置展开由 script.js 用 FLIP 完成 */
+.cert-lightbox[open]::backdrop { animation: backdrop-in 0.45s var(--ease); }
+.cert-lightbox.is-closing::backdrop { opacity: 0; transition: opacity 0.38s var(--ease); }
+.cert-lightbox.is-closing .lightbox-close { opacity: 0; transition: opacity 0.2s; }
+@keyframes backdrop-in { from { opacity: 0; } }
 
 /* 滚动淡入 */
 .motion-ready [data-reveal] { opacity: 0; transform: translateY(22px); transition: opacity 1s var(--ease), transform 1s var(--ease); }
@@ -691,6 +734,9 @@ body.lightbox-open, body.menu-open { overflow: hidden; }
     --contact-bg: #0b0b07;
     --contact-ink: #f0ede4;
     --contact-faint: #8f897b;
+    /* 深色纸纹：暖白颗粒，比亮色更淡 */
+    --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.94 0 0 0 0 0.93 0 0 0 0 0.89 0 0 0 -0.32 0.17'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+    --cyan-rgb: 60, 190, 215;
   }
 
   /* 深色下玻璃整体压一档：纸变墨后，同样的白染色会过亮 */
@@ -773,4 +819,126 @@ body.lightbox-open, body.menu-open { overflow: hidden; }
   .deck-live .deck-panel, .deck-live .deck-panel > * { transition: none !important; }
   /* 减少动效下不启动打样：整块不显示（默认就是 display:none），版面回到纯净的编辑排版 */
   .proof, .proof.is-live { display: none !important; }
+}
+
+/* ============================================================
+   打样单（打印样式）
+   Ctrl+P 或页脚按钮 → 一份 A4 的「印刷打样单」：
+   页边印裁切角线、页眉印品名与版次、页脚印页码；
+   互动件（导航、视频、打样画布、缎带、按钮）一律不上版，
+   作品区两条说明同时排出，固定用亮色纸墨，省墨也保证清晰。
+   页边框（@top-left 等）仅新版 Chromium 支持，其他浏览器只是没有页眉页脚。
+   ============================================================ */
+@page {
+  size: A4;
+  margin: 20mm 16mm 18mm;
+  @top-left { content: "陈鹏羽 · 跨境电商运营作品集"; font: 8pt "Noto Serif SC", "Songti SC", "SimSun", serif; color: #655f55; vertical-align: bottom; padding: 0 0 4mm 3mm; }
+  @top-right { content: "PROOF · resume.krischen.icu"; font: 7pt ui-monospace, Consolas, monospace; letter-spacing: 0.2em; color: #b23a2a; vertical-align: bottom; padding: 0 3mm 4mm 0; }
+  @bottom-right { content: counter(page) " / " counter(pages); font: 7pt ui-monospace, Consolas, monospace; letter-spacing: 0.16em; color: #655f55; vertical-align: top; padding: 4mm 3mm 0 0; }
+  /* 四角裁切线 */
+  @top-left-corner { content: ""; background: linear-gradient(#191916, #191916) right 3mm bottom 0 / 6mm 0.2mm no-repeat, linear-gradient(#191916, #191916) right 0 bottom 3mm / 0.2mm 6mm no-repeat; }
+  @top-right-corner { content: ""; background: linear-gradient(#191916, #191916) left 3mm bottom 0 / 6mm 0.2mm no-repeat, linear-gradient(#191916, #191916) left 0 bottom 3mm / 0.2mm 6mm no-repeat; }
+  @bottom-left-corner { content: ""; background: linear-gradient(#191916, #191916) right 3mm top 0 / 6mm 0.2mm no-repeat, linear-gradient(#191916, #191916) right 0 top 3mm / 0.2mm 6mm no-repeat; }
+  @bottom-right-corner { content: ""; background: linear-gradient(#191916, #191916) left 3mm top 0 / 6mm 0.2mm no-repeat, linear-gradient(#191916, #191916) left 0 top 3mm / 0.2mm 6mm no-repeat; }
+}
+
+@media print {
+  :root {
+    color-scheme: light;
+    --paper: #fff;
+    --paper-2: #f4f2ec;
+    --ink: #191916;
+    --ink-2: #2e2c26;
+    --muted: #4a463e;
+    --faint: #655f55;
+    --accent: #b23a2a;
+    --accent-rgb: 178, 58, 42;
+    --line: #d6d1c4;
+    --line-strong: #b5af9f;
+    --rule: #191916;
+    --contact-bg: #fff;
+    --contact-ink: #191916;
+    --contact-faint: #655f55;
+  }
+  html { scroll-padding-top: 0; }
+  body { background: #fff; font-size: 10pt; line-height: 1.75; }
+  .container { width: 100%; }
+
+  /* 不上版的东西 */
+  .skip-link, .site-header, .marquee, .proof, .hero-aside, .hero-actions,
+  .deck-tabs, .deck-watch, .deck-controls, .cert-lightbox, .site-footer,
+  .print-link { display: none !important; }
+  .print-only { display: block; }
+
+  /* 动效终态：未滚到的淡入块、拆字标题、套色动画全部直接到位 */
+  [data-reveal], .motion-ready [data-reveal], .motion-ready .hero h1 .char { opacity: 1 !important; transform: none !important; animation: none !important; text-shadow: none !important; }
+  *, *::before, *::after { transition: none !important; }
+
+  /* 玻璃在纸上没有意义：去掉雾化、高光与投影 */
+  .glass { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; background: none !important; border: 0 !important; box-shadow: none !important; }
+  .glass::before, .glass::after { display: none !important; }
+
+  /* 首屏：压成一张版头 */
+  .hero { padding: 0; }
+  .hero-meta { padding-bottom: 10pt; font-size: 7.5pt; }
+  .hero-stage { display: block; padding-top: 18pt; }
+  .hero h1 { font-size: 54pt; margin-bottom: 6pt; }
+  .hero-kicker { margin-bottom: 8pt; font-size: 9pt; }
+  .hero-en { font-size: 8pt; }
+  .hero-bottom { margin-top: 14pt; }
+  .hero-intro { max-width: none; margin: 0; font-size: 10pt; line-height: 1.85; }
+  .hero-stats { margin-top: 22pt; padding: 14pt 0 0; gap: 12pt; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .hero-stats strong { font-size: 26pt; }
+  .hero-stats em { margin-top: 6pt; font-size: 8pt; }
+
+  /* 板块：去掉屏幕上的大留白，序号放回标题上方 */
+  .section { display: block; padding: 26pt 0 0; }
+  .section-index { margin-bottom: 8pt; padding-top: 0; font-size: 7.5pt; }
+  .section-index::before { margin-bottom: 6pt; }
+  .section-title { margin-bottom: 14pt; font-size: 17pt; }
+  .about-statement { margin-bottom: 14pt; font-size: 20pt; line-height: 1.4; }
+  .about-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16pt; max-width: none; }
+  .about-columns p { margin-bottom: 0; font-size: 9.5pt; line-height: 1.85; }
+  .project-line { padding: 12pt 0 13pt; }
+  .project-head { grid-template-columns: 30pt minmax(0, 1fr) auto; column-gap: 8pt; }
+  .p-num { font-size: 15pt; }
+  .project-head h3 { font-size: 12.5pt; }
+  .p-tag { grid-column: auto; }
+  .project-body { margin: 6pt 0 0 38pt; }
+  .project-body ul { max-width: none; font-size: 9.5pt; line-height: 1.75; }
+  .project-body li + li { margin-top: 3pt; }
+  .project-line, .deck-panel, .cert-row, .skill-lines li, .hero-stats li { break-inside: avoid; }
+  h2, h3, .section-index { break-after: avoid; }
+  .section-index { break-inside: avoid; }
+
+  /* 作品说明：两条同时排出，不再叠放 */
+  .deck-live .deck-panels { gap: 20pt; }
+  .deck-live .deck-panel { grid-area: auto; visibility: visible !important; }
+  .deck-live .deck-panel > * { opacity: 1 !important; transform: none !important; }
+  .deck-panel { grid-template-columns: minmax(0, 1fr); }
+  .deck-panel > .work-specs, .deck-panel > .work-chain { grid-column: 1; grid-row: auto; margin-top: 10pt; max-width: none; }
+  .deck-panel h3 { margin-bottom: 8pt; font-size: 18pt; }
+  .work-kicker { margin-bottom: 6pt; }
+  .work-lede { max-width: none; font-size: 9.5pt; line-height: 1.85; }
+  .work-specs div { padding: 6pt 10pt 7pt 0; }
+  .work-specs div + div:not(.is-wide) { padding-left: 10pt; }
+  .work-chain li { padding: 5pt 0; font-size: 9pt; }
+
+  .cert-row { grid-template-columns: 52mm minmax(0, 1fr); column-gap: 10mm; padding-top: 18pt; }
+  .cert-trigger { padding: 4pt; }
+  .cert-trigger img { filter: none !important; }
+  .cert-text p:last-child { font-size: 9pt; }
+
+  .skill-lines li { padding: 10pt 0 12pt; }
+  .skill-lines li:nth-child(odd) { padding-right: 16pt; }
+  .skill-lines li:nth-child(even) { padding-left: 16pt; }
+  .skill-lines h3 { margin-bottom: 4pt; font-size: 12pt; }
+  .skill-lines p { font-size: 9pt; }
+
+  /* 联系：墨底改为白纸，留一条重线收尾 */
+  .contact-section { break-inside: avoid; }
+  .contact-section .container { padding: 26pt 0 0; border-top: 1px solid var(--rule); margin-top: 26pt; }
+  .contact-section h2 { margin-bottom: 12pt; font-size: 15pt; }
+  .contact-mail { font-size: 20pt; }
+  .print-url { margin: 8pt 0 0; color: var(--faint); font-family: var(--mono); font-size: 8pt; letter-spacing: 0.12em; }
 }
